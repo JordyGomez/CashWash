@@ -1,19 +1,24 @@
 {
   "name": "cashwash",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
+  "workspaces": ["apps/web", "packages/shared", "packages/config"],
   "engines": {
     "node": ">=24 <25"
   },
   "scripts": {
     "dev": "tsx watch apps/api/src/main.ts",
+    "dev:web": "npm run dev --workspace=@cashwash/web",
     "start": "node dist/apps/api/src/main.js",
-    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
-    "typecheck": "tsc --noEmit",
+    "build:api": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "build:web": "npm run build --workspace=@cashwash/web",
+    "build": "npm run build:api && npm run build:web",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspace=@cashwash/web",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:postgres": "tsx scripts/test-postgres.ts",
     "test:startup": "tsx scripts/smoke-startup.ts",
+    "test:web": "playwright test",
     "db:migrate": "tsx apps/api/src/migrate.ts",
     "admin:provision": "tsx apps/api/src/provision.ts",
     "check": "npm run typecheck && npm test && npm run build && npm run test:startup"
@@ -28,6 +33,7 @@
     "zod": "4.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@types/node": "24.10.0",
     "@types/pg": "8.15.6",
     "tsx": "4.21.0",

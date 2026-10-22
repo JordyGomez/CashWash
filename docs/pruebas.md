@@ -3,13 +3,14 @@
 ~~~sh
 npm run check
 npm run test:postgres
+npm run test:web
 ~~~
 
-check ejecuta TypeScript estricto, pruebas con PGlite, compilación con copia de migraciones y test:startup. test:postgres crea un contenedor efímero oficial PostgreSQL 17 y repite los escenarios con el controlador pg, rol de runtime sin bypass y pool real. Aplica la migración y permisos dos veces para comprobar repetibilidad. Los datos son exclusivamente de prueba y no se cargan en el servidor de desarrollo.
+check ejecuta TypeScript estricto, pruebas con PGlite, compilación de API/Next.js con copia de migraciones y test:startup. test:postgres crea un contenedor efímero oficial PostgreSQL 17 y repite los escenarios con el controlador pg, rol de runtime sin bypass y pool real. Aplica la migración y permisos dos veces para comprobar repetibilidad. Los datos son exclusivamente de prueba y no se cargan en el servidor de desarrollo.
 
 Cobertura actual: registro, sesión, caducidad, logout, Argon2id, TOTP con vector RFC 6238 y anti-replay, cifrado autenticado, RLS sin contexto y acceso cruzado, falsificación de tenant, roles ajenos, escalada de permisos, alcance de sucursal, contraseña inicial, reset/revocación, límites concurrentes, versión de configuración, módulos desactivados, licencia vencida/gracia/suspensión/reactivación, auditoría y bloqueo de integraciones no configuradas.
 
-Las pruebas API usan inyección HTTP de Fastify sin sockets. test:startup ejecuta el servidor compilado en un directorio temporal, hace registro/login/consulta por HTTP real, reinicia el proceso y comprueba que empresa y sesión persisten; elimina sus datos al finalizar. Esto no constituye una prueba de UI. No hay frontend ni end-to-end de navegador todavía.
+Las pruebas API usan inyección HTTP de Fastify sin sockets. test:startup ejecuta el servidor compilado en un directorio temporal, hace registro/login/consulta por HTTP real, reinicia el proceso y comprueba que empresa y sesión persisten; elimina sus datos al finalizar. Esto comprueba HTTP y persistencia; el navegador se valida por separado mediante test:web.
 
 Las suites operativas verifican recepción anónima, placa normalizada, búsqueda/paginación, categorías y sucursales, rechazo de importes falsificados, idempotencia concurrente, duplicados activos, precios inmutables, contacto histórico del vehículo, asignación, permisos del lavador sin importes, transiciones simultáneas, estados esenciales, cancelación con motivo, entrega y alcance de sucursal. La prueba de migración abre una base 0.1 con datos/rol personalizado y la actualiza dos veces sin pérdida de registros o concesiones automáticas al rol personalizado.
 
@@ -17,4 +18,14 @@ No ejecutados porque sus funciones no existen: cobro concurrente, secuencias fis
 
 CI está definido para push/pull_request; un push correcto no prueba que GitHub Actions haya finalizado. Revisar su ejecución por separado.
 
-Validación 0.2 del 2026-10-22: 37 verificaciones aprobadas tanto en npm test como en test:postgres; ninguna fallida, omitida o pendiente en esas ejecuciones. Las suites API usan PGlite en la primera ejecución y PostgreSQL 17 con pg en la segunda; la prueba de upgrade usa una base PGlite persistente temporal en ambas. Typecheck, build y smoke HTTP de registro, login, recepción con precios y persistencia de la orden tras reinicio aprobados. La auditoría de dependencias de ejecución de 0.1 no reportó vulnerabilidades; 0.2 conserva las mismas dependencias. Esto no sustituye revisión de seguridad.
+Validación 0.3 del 2026-10-22: 39 verificaciones aprobadas tanto en npm test como en test:postgres; ninguna fallida, omitida o pendiente en esas ejecuciones. Las suites API usan PGlite en la primera ejecución y PostgreSQL 17 con pg en la segunda; la prueba de upgrade usa una base PGlite persistente temporal en ambas. Typecheck, build y smoke HTTP de registro, login, recepción con precios y persistencia de la orden tras reinicio aprobados. npm audit --omit=dev no reportó vulnerabilidades en las dependencias actuales de API y web. Esto no sustituye revisión de seguridad.
+
+## Navegador
+
+npm run test:web necesita el build de Next.js y Chromium. Usa el navegador del sistema si existe /usr/bin/chromium, un PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH explícito o el navegador instalado con npx playwright install chromium. CI instala Chromium con sus dependencias. Las dos pruebas end-to-end levantan Next.js en 3100 y una API PGlite temporal en 3101; se niegan a reutilizar servidores y eliminan la base al terminar.
+
+El recorrido real registra una empresa, crea tarifas y un empleado, recibe y asigna un vehículo, cambia estados desde el móvil del lavador tras su cambio de contraseña, entrega como propietario y comprueba persistencia de sesión, aislamiento, ausencia de importes del lavador y de tokens accesibles a JavaScript. También verifica activación de módulos, persistencia del tema, feedback ante fallo de red y cierre de sesión. La segunda prueba rechaza orígenes ajenos/ausentes, tipo de contenido incorrecto, cuerpos grandes, rutas no permitidas y consultas sin sesión. Las capturas muestran datos de prueba y se guardan en test-results, ignorado por Git.
+
+No equivalen a auditoría completa de accesibilidad, compatibilidad en todos los navegadores o carga. Los contratos fiscales/bancarios siguen sin implementarse ni probarse como si existieran.
+
+Resultado de navegador 0.3 del 2026-10-22: 2 pruebas aprobadas, ninguna fallida, omitida ni pendiente en la ejecución final. El arranque de desarrollo de ambos procesos también se verificó con página HTTP 200 y contexto sin sesión HTTP 401.

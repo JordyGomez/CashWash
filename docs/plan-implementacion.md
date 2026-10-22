@@ -14,11 +14,19 @@ Investigación ampliada con páginas oficiales accesibles de Washify/Patheon (DR
 
 37 verificaciones aprobadas en las ejecuciones con PGlite y PostgreSQL; build y smoke HTTP con recepción/persistencia aprobados. No se completó fase 3: faltan frontend, sincronización push, equipos/bahías configurables, paquetes, descuentos, campos y estados arbitrarios e inspecciones.
 
+## Entrega 0.3.0
+
+Aplicación Next.js/React en español y diseño blanco/turquesa autorizado. Interfaz responsiva para registro/login, cambio de contraseña, clientes/vehículos, servicios/tarifas, recepción, tablero, detalle/historial, asignación, transiciones, equipo y configuración. Tema oscuro opcional, permisos/módulos visibles y licencia de solo lectura. El panel de fundador actualiza una licencia por ID con auditoría; todavía no lista empresas ni habilita soporte.
+
+El BFF conserva el token en cookie HttpOnly, valida Origin en escrituras, limita cuerpos/rutas y no acepta Authorization del navegador. GET /v1/session/context devuelve únicamente el contexto propio y permite construir la navegación sin conceder permisos empresariales adicionales. Rate limit por usuario autenticado, con fallback por IP para tokens inválidos. El tablero usa polling de 15 segundos y el contexto de 30; no se declara sincronización push.
+
+No hay datos comerciales de muestra ni indicadores ficticios. Las pruebas de navegador usan cuentas temporales y recorren recepción → asignación → trabajo → listo → entrega, incluido acceso móvil de lavador y aislamiento de otra empresa. Caja, pagos, fiscal, recuperación completa de acceso y demás pendientes permanecen abiertos.
+
 ## Próximos incrementos
 
 1. Obtener documentación oficial legible de DGII/CardNET y completar investigación con evidencia; revisar arquitectura y modelo con ambos responsables. AZUL ya ofrece información comercial accesible, pero no se obtuvo contrato de integración.
-2. Diseñar la interfaz española accesible y responsiva; acordar referencia visual y construir apps/web sobre los contratos actuales. Añadir invitaciones, recuperación segura, MFA enrollment/recovery y revisión de identidad global.
-3. Fase 3 restante: frontend de recepción/tablero, bahías y equipos configurables, precios/paquetes avanzados y outbox/eventos por tenant. Los contratos base de clientes, catálogo y órdenes ya están implementados.
+2. Completar invitaciones, recuperación segura, MFA enrollment/recovery, revisión de identidad global y protección distribuida del acceso. Ampliar la interfaz sobre los contratos existentes y validar accesibilidad con usuarios.
+3. Fase 3 restante: bahías y equipos configurables, precios/paquetes avanzados, consulta web del histórico completo y outbox/eventos por tenant. Los contratos base de clientes, catálogo y órdenes ya están implementados.
 4. Fase 4: caja, líneas históricas, pagos manuales, idempotencia financiera, recibos internos, descuentos autorizados, arqueo y reportes.
 5. Fase 5: inventario operativo/comercial, bebidas, membresías, reservas, inspecciones y comisiones, cada uno con dependencias, datos y pruebas reales.
 6. Fase 6: motor fiscal tras validar documentación oficial, secuencias, XML, firma, proveedores, certificación y contingencias.

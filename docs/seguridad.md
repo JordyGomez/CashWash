@@ -6,7 +6,9 @@ Las cuentas de empleados reciben contraseñas aleatorias individuales, se muestr
 
 Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña aleatoria, cambio inicial obligatorio y TOTP. Se rechaza reutilizar el mismo paso TOTP. El secreto se cifra mediante AES-256-GCM con MFA_ENCRYPTION_KEY. No hay cuentas automáticas, contraseñas predeterminadas ni rutas secretas. No se han aprovisionado los fundadores en esta entrega.
 
-Tokens en Authorization, no cookies: esta API no depende de cookies ambientales ni expone CORS permisivo. El futuro frontend debe definir su BFF/cookies HttpOnly, CSRF, CSP y protección XSS; no guardar tokens en localStorage por conveniencia.
+La API recibe tokens por Authorization y no expone CORS permisivo. El navegador accede mediante el BFF de Next.js: cookie HttpOnly, SameSite=Lax, ocho horas y Secure cuando WEB_ORIGIN usa HTTPS. No se devuelven tokens al JavaScript ni se guardan en localStorage. Las escrituras exigen Origin exacto, contenido JSON y hasta 32 KiB; se rechaza Sec-Fetch-Site=cross-site. Las rutas del proxy tienen una lista cerrada y el Authorization del navegador se ignora. Respuestas privadas no cacheables y revocación al cerrar/cambiar contraseña. El despliegue público debe usar HTTPS y un origen explícito.
+
+La web configura nosniff, DENY/frame-ancestors, referrer-policy, restricciones de dispositivos y CSP de base/formularios/objetos. React escapa contenido y no se usa HTML arbitrario. Antes de exposición pública falta endurecer CSP de scripts con nonces, revisar dependencias y configurar el proxy de confianza para límites de acceso. El límite general distingue usuarios con sesión válida detrás del BFF; tokens falsos comparten el límite de su IP. Login/registro mantienen límites por IP del servidor: un BFF compartido necesita una estrategia de IP confiable y defensa distribuida antes del uso público.
 
 ## Aprovisionamiento del fundador
 
@@ -21,6 +23,6 @@ La utilidad se niega a ejecutarse con salida redirigida a logs. Copiar la contra
 
 ## Requisitos antes de producción
 
-Auditoría independiente; MFA enrollment/recovery completo; verificación de correo e invitaciones; bloqueo distribuido de intentos y control de contraseñas comprometidas; recuperación del dueño sin soporte inseguro; rotación de claves; TLS; cookies/BFF; gestión de secretos; roles SQL mínimos; alertas; retención y minimización de datos conforme a asesoría legal sobre Ley 172-13. El rate limit actual es por proceso, no una defensa distribuida.
+Auditoría independiente; MFA enrollment/recovery completo; verificación de correo e invitaciones; bloqueo distribuido de intentos y control de contraseñas comprometidas; recuperación del dueño sin soporte inseguro; rotación de claves; TLS; CSP de scripts y límites de acceso del BFF; gestión de secretos; roles SQL mínimos; alertas; retención y minimización de datos conforme a asesoría legal sobre Ley 172-13. El rate limit actual es por proceso, no una defensa distribuida.
 
 Backups cifrados y restauración probada, alta disponibilidad, monitoreo y soporte temporal con autorización aún no están implementados. No registrar PAN, PIN o CVV. No hay almacenamiento de credenciales de adquirentes o certificados fiscales.

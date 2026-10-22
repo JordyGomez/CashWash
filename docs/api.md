@@ -9,6 +9,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | POST /v1/auth/register | email, password (15–128), businessName, ownerName → tenantId, userId, branchId |
 | POST /v1/auth/login | email, password, code TOTP cuando aplica → token, expiresIn, mustChangePassword |
 | GET /v1/me | Identidad y alcance autenticados |
+| GET /v1/session/context | Usuario propio, empresa mínima, permisos, licencia y módulos efectivos; no-store |
 | POST /v1/auth/logout | Revoca el token actual |
 | POST /v1/auth/password | currentPassword, newPassword; revoca todas las sesiones |
 | GET /v1/tenant | Empresa y licencia con readOnly calculado |
@@ -66,3 +67,5 @@ POST /v1/orders requiere cabecera Idempotency-Key con UUID. Primera ejecución: 
 Las transiciones solo avanzan en etapas habilitadas, permiten omitir etapas opcionales y exigen trabajo antes de listo y listo antes de entregado. La cancelación es terminal y necesita motivo. Un lavador solo opera sus órdenes asignadas, sin importes; las entregas y cancelaciones exigen permisos separados.
 
 No existen aún contratos para facturas, caja, pagos, soporte o push en tiempo real.
+
+La web utiliza rutas del mismo origen: POST /api/auth/login crea la cookie HttpOnly sin devolver token, POST /api/auth/logout revoca la sesión, y /api/backend/* media una lista cerrada de contratos. No exponer CASHWASH_API_ORIGIN al navegador. El contexto propio no exige tenant.read; las rutas de negocio conservan sus permisos y RLS.

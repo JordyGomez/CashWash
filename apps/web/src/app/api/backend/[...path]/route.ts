@@ -1,0 +1,86 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  boundedBody,
+  clearSession,
+  jsonError,
+  serviceUnavailable,
+  sessionCookie,
+  upstream,
+  validateMutation,
+} from '../../../../lib/server';
+
+const objectId = '[0-9a-f-]{36}';
+const read = new RegExp(
+  '^(me|session/context|tenant|branches(/' +
+    objectId +
+    ')?|roles|employees|modules|audit|customers|vehicles|services|operators|orders(/' +
+    objectId +
+    '(/history)?)?|board|workflow)$',
+  'i',
+);
+const post = new RegExp(
+  '^(auth/register|auth/password|branches|roles|employees(/' +
+    objectId +
+    '/reset-password)?|customers|vehicles|services|orders(/quote)?)$',
+  'i',
+);
+const patch = new RegExp(
+  '^(tenant|modules/[a-z_]+|vehicles/' +
+    objectId +
+    '/contact|services/' +
+    objectId +
+    '|orders/' +
+    objectId +
+    '/(state|assignment)|workflow|platform/tenants/' +
+    objectId +
+    '/license)$',
+  'i',
+);
+type RouteContext = { params: Promise<{ path: string[] }> };
+async function proxy(request: NextRequest, context: RouteContext) {
+  const segments = (await context.params).path;
+  if (segments.some((part) => !/^[a-z0-9_-]+$/i.test(part)))
+    return jsonError(404, 'Ruta no disponible');
+  const path = segments.join('/');
+  const allowed = request.method === 'GET' ? read : request.method === 'POST' ? post : patch;
+  if (!allowed.test(path)) return jsonError(404, 'Ruta no disponible');
+  const mutation = request.method !== 'GET';
+  if (mutation) {
+    const invalid = validateMutation(request);
+    if (invalid) return invalid;
+  }
+  const token = request.cookies.get(sessionCookie)?.value;
+  if (!token && !(path === 'auth/register' && request.method === 'POST'))
+    return jsonError(401, 'Inicia sesión para continuar', 'UNAUTHENTICATED');
+  let body: string | undefined;
+  if (mutation) {
+    try {
+      body = await boundedBody(request);
+    } catch {
+      return jsonError(400, 'Revisa los datos enviados');
+    }
+  }
+  try {
+    const result = await upstream(path + request.nextUrl.search, {
+      method: request.method,
+      body,
+      token,
+      idempotencyKey: request.headers.get('idempotency-key') ?? undefined,
+    });
+    const text = result.status === 204 ? null : await result.text();
+    const response = new NextResponse(text, {
+      status: result.status,
+      headers: { 'content-type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+    const replayed = result.headers.get('idempotent-replayed');
+    if (replayed) response.headers.set('Idempotent-Replayed', replayed);
+    if (result.status === 401 || (path === 'auth/password' && result.status === 204))
+      clearSession(response);
+    return response;
+  } catch {
+    return serviceUnavailable();
+  }
+}
+export const GET = proxy;
+export const POST = proxy;
+export const PATCH = proxy;

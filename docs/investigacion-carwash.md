@@ -27,7 +27,7 @@ Cada transición requiere actor, sucursal, instante, estado anterior, estado nue
 
 ## Prioridades
 
-Esenciales: aislamiento, identidad, permisos, sucursales, clientes mínimos, vehículos, catálogo, precios, órdenes, cola, caja y trazabilidad. La entrega 0.2 implementa la plataforma y la API de operación/cola; aún faltan interfaz, caja y pagos.
+Esenciales: aislamiento, identidad, permisos, sucursales, clientes mínimos, vehículos, catálogo, precios, órdenes, cola, caja y trazabilidad. La entrega 0.2 implementa la plataforma y la API de operación/cola; 0.3 añade la interfaz. Caja y pagos siguen pendientes.
 
 Opcionales: productos, bebidas, fotos, comisiones, propinas, reservas, domicilio y notificaciones. Ocultar o desactivar sin borrar históricos; evaluar dependencias y permisos en backend.
 

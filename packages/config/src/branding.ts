@@ -3,5 +3,6 @@ export const branding = Object.freeze({
   developer: 'LosYordis',
   locale: 'es-DO',
   currency: 'DOP',
+  primaryColor: '#0f766e',
   timezone: 'America/Santo_Domingo',
 });

@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.2.0:** plataforma y API operativa de car wash. Incluye recepción, catálogo, cotización, órdenes y trazabilidad. No es un producto terminado ni está autorizado para facturar o cobrar mediante adquirentes. Todavía no hay frontend, POS ni emisión fiscal.
+**Estado 0.3.0:** aplicación web en español, blanca y turquesa, conectada a la plataforma y API operativa. Incluye registro, recepción, catálogo, tablero de lavado, empleados y configuración. Todavía no es un producto comercial terminado; caja, POS y emisión fiscal están pendientes.
 
 ## Desarrollo
 
@@ -11,16 +11,19 @@ Requiere Node.js 24 y npm 11. Desde la raíz del repositorio:
 ~~~sh
 npm ci
 npm run dev
+# En otra terminal, desde la misma raíz:
+npm run dev:web
 ~~~
 
-El servidor escucha en loopback, puerto 3001. GET /health consulta la base; GET / informa branding y estado de las integraciones. Desarrollo usa PGlite (PostgreSQL embebido) persistente en .local/database. No se crean negocios, ventas ni cuentas de ejemplo al arrancar. Detener con Ctrl+C.
+La API escucha en loopback, puerto 3001, y Next.js en el 3000. La web usa un BFF con cookie HttpOnly; el navegador no recibe el token en JSON ni lo guarda en localStorage. GET /health consulta la base; GET / informa branding y estado de las integraciones. Desarrollo usa PGlite (PostgreSQL embebido) persistente en .local/database. No se crean negocios, ventas ni cuentas de ejemplo al arrancar. Detener con Ctrl+C.
 
 ~~~sh
 npm run check
 npm run test:postgres
+npm run test:web
 ~~~
 
-El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales aleatorias, ejecuta las pruebas con un rol sin privilegios de bypass y elimina el contenedor. No usar una base con datos reales para pruebas.
+El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales aleatorias, ejecuta las pruebas con un rol sin privilegios de bypass y elimina el contenedor. No usar una base con datos reales para pruebas. Las pruebas web requieren el build y Chromium: usan el ejecutable del sistema si existe; en otro caso instalarlo con npx playwright install chromium. Inician sus propios servidores y una base temporal, separados del desarrollo.
 
 ## Qué funciona
 
@@ -36,9 +39,11 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Servicios por sucursal, precios por categoría y cotización calculada en el servidor.
 - Recepción idempotente, prevención de órdenes activas duplicadas y precios históricos.
 - Asignación por sucursal, estados configurables, historial y control de cambios simultáneos.
-- API de tablero con conteos auténticos; los lavadores solo ven sus órdenes y no sus importes.
+- Tablero responsivo con conteos auténticos, detalle e historial; los lavadores solo ven sus órdenes y no sus importes.
+- Interfaz para clientes/vehículos, catálogo por categoría, recepción y asignación, equipo y contraseñas iniciales, identidad del negocio, módulos, etapas y roles.
+- Tema claro/oscuro, navegación según permisos y licencia, cambio obligatorio de contraseña y control administrativo limitado de licencias.
 
-Los módulos todavía no implementados no pueden activarse. Una orden y su importe operativo no constituyen factura, pago o comprobante fiscal. El tablero se consulta por HTTP; todavía no hay push en tiempo real. DGII, CardNET y AZUL devuelven un bloqueo explícito de configuración.
+Los módulos todavía no implementados no pueden activarse. Una orden y su importe operativo no constituyen factura, pago o comprobante fiscal. El tablero consulta la API cada 15 segundos mientras la pestaña está visible e indica la hora del snapshot; el contexto de permisos/módulos se refresca cada 30 segundos. Los permisos del servidor se verifican en cada petición; todavía no hay push en tiempo real. DGII, CardNET y AZUL devuelven un bloqueo explícito de configuración.
 
 ## Documentación
 
@@ -46,6 +51,7 @@ Los módulos todavía no implementados no pueden activarse. Una orden y su impor
 - [Investigación preliminar y fuentes pendientes](docs/investigacion-carwash.md)
 - [Arquitectura](docs/arquitectura.md), [modelo de datos](docs/modelo-datos.md), [aislamiento](docs/multi-tenant.md)
 - [API y ejemplos](docs/api.md), [roles](docs/roles-permisos.md), [seguridad](docs/seguridad.md)
+- [Uso de la web y configuración](docs/web.md)
 - [Operación de lavado y límites actuales](docs/operaciones.md)
 - [Módulos](docs/modulos.md), [licencias](docs/licencias.md)
 - [DGII](docs/facturacion-dgii.md), [CardNET](docs/integracion-cardnet.md), [AZUL](docs/integracion-azul.md), [Bridge](docs/agente-local.md)

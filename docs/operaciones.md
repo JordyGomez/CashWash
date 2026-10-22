@@ -1,6 +1,6 @@
-# Operación de lavado — API 0.2
+# Operación de lavado — web y API 0.3
 
-Flujo verificado: cliente opcional → vehículo → servicios de su sucursal/categoría → cotización del servidor → recepción → asignación opcional → trabajo → listo → entrega. No hay frontend, cobro ni emisión fiscal en esta versión. Entregar una orden no confirma que haya sido pagada.
+Flujo verificado: cliente opcional → vehículo → servicios de su sucursal/categoría → cotización del servidor → recepción → asignación opcional → trabajo → listo → entrega. La web implementa este flujo sobre la API real. No hay cobro ni emisión fiscal en esta versión. Entregar una orden no confirma que haya sido pagada.
 
 ## Recepción y precios
 
@@ -28,7 +28,7 @@ Cada cambio exige version; una escritura simultánea obsoleta recibe 409. El his
 
 GET /v1/board devuelve un snapshot de órdenes activas autorizadas y conteos completos del alcance de empresa/sucursal/asignación. Prioriza las marcadas como urgentes y después el orden de recepción. Máximo 100 tarjetas; hasMore indica que hay más. La lista /v1/orders ofrece paginación por UUID para consultar todo el historial; board no admite cursor.
 
-Puede consultarse periódicamente; no hay SSE/WebSocket, arrastrar tarjetas ni UI en vivo aún. No mostrar un snapshot como información permanentemente actualizada. El historial de eventos permitirá ampliar la sincronización sin inferir hechos de un temporizador.
+La web agrupa tarjetas en espera, en proceso y listas; actualiza cada 15 segundos con pestaña visible y permite actualización manual. Muestra la hora del snapshot y avisa si hay más de 100 órdenes. No hay SSE/WebSocket ni arrastrar tarjetas. No mostrar un snapshot como información permanentemente actualizada. El historial de eventos permitirá ampliar la sincronización sin inferir hechos de un temporizador.
 
 ## Persistencia y actualización
 

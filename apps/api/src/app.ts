@@ -26,7 +26,16 @@ export function licenseAllowsWrites(license: License, now = Date.now()): boolean
 export async function buildApp(db: Database, options: { mfaKey?: string; logger?: boolean } = {}) {
   const app = Fastify({ logger: options.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'], level: 'info' } : false, bodyLimit: 32768, trustProxy: false });
   await app.register(helmet);
-  await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
+  await app.register(rateLimit, { max: 100, timeWindow: '1 minute', keyGenerator: async (request) => {
+    // El BFF comparte IP con otros navegadores: una sesión válida tiene su propia cuota.
+    // Un token inventado no crea otra cuota; conserva el límite de la IP anónima.
+    const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '');
+    if (match) {
+      const owner = await db.tx(async (sql) => (await sql.query<{ user_id: string }>('SELECT s.user_id FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [tokenHash(match[1]!) ]))[0]);
+      if (owner) return 'user:' + owner.user_id;
+    }
+    return 'ip:' + request.ip;
+  } });
   const dummyHash = await hashPassword(newPassword());
 
   async function audit(sql: Sql, user: Pick<User, 'id' | 'tenant_id'>, action: string, resourceId: string | null, details: Record<string, unknown> = {}) {
@@ -40,12 +49,12 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     if (user!.must_change_password && !allowPasswordChange) throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', 'Cambia tu contraseña inicial');
     return user!;
   }
-  async function tenantAction<T>(request: FastifyRequest, permission: Permission, write: boolean, work: (sql: Sql, context: Context) => Promise<T>): Promise<T> {
+  async function tenantAction<T>(request: FastifyRequest, permission: Permission | null, write: boolean, work: (sql: Sql, context: Context) => Promise<T>): Promise<T> {
     const user = await currentUser(request);
     if (!user.tenant_id || !user.role_id) throw new HttpError(403, 'TENANT_REQUIRED', 'Se requiere una cuenta empresarial');
     return db.tx(async (sql) => {
       const role = requireValue((await sql.query<{ permissions: Permission[] }>('SELECT permissions FROM roles WHERE id=$1', [user.role_id]))[0], 403, 'FORBIDDEN');
-      if (!role.permissions.includes(permission)) throw new HttpError(403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+      if (permission && !role.permissions.includes(permission)) throw new HttpError(403, 'FORBIDDEN', 'No tienes permiso para esta acción');
       const license = requireValue((await sql.query<License>(write ? 'SELECT * FROM licenses FOR UPDATE' : 'SELECT * FROM licenses FOR SHARE'))[0], 403, 'LICENSE_MISSING');
       if (write && !licenseAllowsWrites(license)) throw new HttpError(403, 'LICENSE_READ_ONLY', 'La licencia permite consultar el historial; contacta al propietario para reactivar');
       return work(sql, { user, license, permissions: role.permissions });
@@ -55,6 +64,10 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     if (!context.license.entitled_modules.includes('employees')) throw new HttpError(403, 'MODULE_NOT_ENTITLED', 'Módulo no contratado');
     const row = (await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_modules WHERE module_key='employees'"))[0];
     if (!row?.enabled) throw new HttpError(403, 'MODULE_DISABLED', 'El propietario desactivó empleados');
+  }
+  async function moduleSnapshot(sql: Sql, c: Context) {
+    const rows = await sql.query<{ module_key: ModuleKey; enabled: boolean }>('SELECT module_key,enabled FROM tenant_modules');
+    return rows.map((r) => ({ key: r.module_key, ...moduleDefinitions[r.module_key], enabled: r.enabled, entitled: c.license.entitled_modules.includes(r.module_key), effectiveEnabled: r.enabled && c.license.entitled_modules.includes(r.module_key) && moduleDefinitions[r.module_key].available }));
   }
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Revisa los datos enviados', fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
@@ -66,14 +79,14 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     app.log.error({ code: fault.code }, 'Error interno');
     return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
   });
-  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.2.0', schemaVersion }; });
+  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.3.0', schemaVersion }; });
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
 
   app.post('/v1/auth/register', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (request, reply) => {
     const body = registerSchema.parse(request.body), tenantId = randomUUID(), userId = randomUUID(), branchId = randomUUID();
     const encoded = await hashPassword(body.password);
     const result = await db.tx(async (sql) => {
-      await sql.query('INSERT INTO tenants(id,name) VALUES ($1,$2)', [tenantId, body.businessName]);
+      await sql.query('INSERT INTO tenants(id,name,primary_color) VALUES ($1,$2,$3)', [tenantId, body.businessName, branding.primaryColor]);
       await sql.query('INSERT INTO branches(id,tenant_id,name) VALUES ($1,$2,$3)', [branchId, tenantId, 'Principal']);
       const roles: Record<string, string> = {};
       for (const [name, grants] of Object.entries(builtInRoles)) {
@@ -110,6 +123,23 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     return { token, expiresIn: 28800, mustChangePassword: user.must_change_password };
   });
   app.get('/v1/me', async (request) => { const user = await currentUser(request, true); return { id: user.id, email: user.email, name: user.display_name, tenantId: user.tenant_id, branchId: user.branch_id, platformAdmin: user.platform_admin, mustChangePassword: user.must_change_password }; });
+  app.get('/v1/session/context', async (request, reply) => {
+    // Describe exclusivamente la sesión propia, incluso con un rol sin permisos.
+    // Los endpoints de negocio siguen exigiendo cada permiso en tenantAction.
+    const result = await tenantAction(request, null, false, async (sql, c) => {
+      z.object({}).strict().parse(request.query);
+      const tenant = requireValue((await sql.query('SELECT id,name,primary_color,currency,timezone FROM tenants'))[0]);
+      return {
+        user: { id: c.user.id, name: c.user.display_name, branchId: c.user.branch_id },
+        tenant,
+        permissions: c.permissions,
+        license: { status: c.license.status, expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license) },
+        modules: await moduleSnapshot(sql, c),
+        observedAt: new Date().toISOString(),
+      };
+    });
+    return reply.header('Cache-Control', 'no-store').send(result);
+  });
   app.post('/v1/auth/logout', async (request, reply) => {
     await currentUser(request, true);
     await db.tx((sql) => sql.query('DELETE FROM auth_sessions WHERE token_hash=$1', [tokenHash(request.headers.authorization!.slice(7))]));
@@ -206,10 +236,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     });
     return reply.header('Cache-Control', 'no-store').send(result);
   });
-  app.get('/v1/modules', (request) => tenantAction(request, 'tenant.read', false, async (sql, c) => {
-    const rows = await sql.query<{ module_key: ModuleKey; enabled: boolean }>('SELECT module_key,enabled FROM tenant_modules');
-    return rows.map((r) => ({ key: r.module_key, ...moduleDefinitions[r.module_key], enabled: r.enabled, entitled: c.license.entitled_modules.includes(r.module_key), effectiveEnabled: r.enabled && c.license.entitled_modules.includes(r.module_key) && moduleDefinitions[r.module_key].available }));
-  }));
+  app.get('/v1/modules', (request) => tenantAction(request, 'tenant.read', false, moduleSnapshot));
   app.patch('/v1/modules/:key', (request) => tenantAction(request, 'modules.write', true, async (sql, c) => {
     const key = z.enum(Object.keys(moduleDefinitions) as [ModuleKey, ...ModuleKey[]]).parse((request.params as { key: string }).key);
     const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(request.body);

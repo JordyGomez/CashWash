@@ -4,7 +4,7 @@
 
 Un repositorio TypeScript con API Fastify y PostgreSQL. Fastify es la alternativa modular a NestJS elegida para reducir dependencias del núcleo inicial; Zod valida contratos y cada operación compone autenticación, permisos, licencia y transacción. Separar rutas y servicios por dominio cuando se incorporen órdenes y caja; app.ts contiene únicamente la plataforma inicial.
 
-La interfaz web se construirá en apps/web (Next.js propuesto, todavía no creado). apps/bridge se reservará para el agente real cuando exista documentación homologada. No se crean aplicaciones vacías ni botones de módulos inexistentes. packages/config concentra branding; packages/shared contiene permisos, módulos y reglas de estados. operations.ts separa las rutas operativas de la plataforma y reutiliza contratos de contexto/autorización tipados.
+La interfaz web vive en apps/web con Next.js/React y BFF en el mismo origen. El navegador usa una cookie HttpOnly y el BFF intercambia el token con la API interna. Los workspaces comparten branding y contratos sin duplicarlos. apps/bridge se reservará para el agente real cuando exista documentación homologada. No se crean aplicaciones vacías ni botones de módulos inexistentes. packages/config concentra branding; packages/shared contiene permisos, módulos y reglas de estados. operations.ts separa las rutas operativas de la plataforma y reutiliza contratos de contexto/autorización tipados.
 
 ## ADR 002: SQL explícito y PostgreSQL
 
@@ -26,8 +26,8 @@ Cloud e Integrated POS compartirán datos y API. El cambio de modalidad será un
 
 | Función | Cloud previsto | Integrated POS previsto | Entrega actual |
 | --- | --- | --- | --- |
-| Empresas, usuarios, sucursales y módulos | Sí | Sí | API funcional |
-| Clientes, catálogo, recepción y órdenes | Sí | Sí | API operativa; interfaz pendiente |
+| Empresas, usuarios, sucursales y módulos | Sí | Sí | API e interfaz funcionales |
+| Clientes, catálogo, recepción y órdenes | Sí | Sí | API e interfaz operativas |
 | Caja y pagos manuales | Sí | Sí | Fase 4 |
 | DGII autorizado | Opcional | Opcional | No configurado |
 | Terminales y conciliación | No obligatorias | Sí | Fase 7, bloqueada por requisitos externos |

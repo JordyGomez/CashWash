@@ -7,3 +7,9 @@ dist/
 coverage/
 *.log
 .DS_Store
+.next/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+apps/web/next-env.d.ts

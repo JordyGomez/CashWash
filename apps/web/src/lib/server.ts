@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+export const sessionCookie = 'cashwash_session';
+export function webOrigin() {
+  const value = new URL(process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3000');
+  if (
+    !['http:', 'https:'].includes(value.protocol) ||
+    value.pathname !== '/' ||
+    value.search ||
+    value.username ||
+    value.password
+  )
+    throw new Error('WEB_ORIGIN debe ser un origen HTTP(S) sin ruta ni credenciales');
+  if (
+    process.env.NODE_ENV === 'production' &&
+    !['127.0.0.1', 'localhost', '[::1]'].includes(value.hostname) &&
+    value.protocol !== 'https:'
+  )
+    throw new Error('WEB_ORIGIN público debe utilizar HTTPS');
+  return value.origin;
+}
+export function jsonError(status: number, message: string, error = 'REQUEST_REJECTED') {
+  return NextResponse.json(
+    { error, message },
+    { status, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+export function validateMutation(request: NextRequest): NextResponse | null {
+  if (
+    request.headers.get('origin') !== webOrigin() ||
+    request.headers.get('sec-fetch-site') === 'cross-site'
+  )
+    return jsonError(403, 'Origen de solicitud no permitido', 'ORIGIN_REJECTED');
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))
+    return jsonError(415, 'Envía los datos como JSON');
+  return null;
+}
+export async function boundedBody(request: NextRequest) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('EMPTY_BODY');
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    size += part.value.byteLength;
+    if (size > 32768) {
+      await reader.cancel();
+      throw new Error('BODY_TOO_LARGE');
+    }
+    chunks.push(part.value);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  JSON.parse(text); // Rechaza JSON inválido antes de enviar al backend.
+  return text;
+}
+export async function upstream(
+  path: string,
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
+) {
+  const origin = new URL(process.env.CASHWASH_API_ORIGIN ?? 'http://127.0.0.1:3001');
+  if (
+    !['http:', 'https:'].includes(origin.protocol) ||
+    origin.username ||
+    origin.password ||
+    origin.pathname !== '/'
+  )
+    throw new Error('Origen API no válido');
+  return fetch(origin.origin + '/v1/' + path, {
+    method: options.method ?? 'GET',
+    headers: {
+      ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
+      ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
+    },
+    body: options.body,
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
+}
+export function clearSession(response: NextResponse) {
+  response.cookies.set(sessionCookie, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: webOrigin().startsWith('https:'),
+    path: '/',
+    maxAge: 0,
+  });
+  return response;
+}
+export const serviceUnavailable = () =>
+  jsonError(503, 'No podemos conectar con el servicio. Inténtalo de nuevo.', 'SERVICE_UNAVAILABLE');

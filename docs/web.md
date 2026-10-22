@@ -1,0 +1,27 @@
+# Aplicación web 0.3
+
+Interfaz española en blanco y turquesa, con tema oscuro opcional y adaptación a móvil. Todos los datos operativos provienen de la API: no hay semillas comerciales, gráficos de ingresos inventados ni accesos predeterminados.
+
+## Arranque y configuración
+
+Desde la raíz, npm ci y npm run dev. En otra terminal, npm run dev:web. La API utiliza el puerto 3001 y la web el 3000, ambos en loopback. npm run build compila ambos; después pueden ejecutarse npm start y npm run start --workspace=@cashwash/web en terminales separadas. No iniciar dos API sobre el mismo directorio PGlite.
+
+WEB_ORIGIN es el origen exacto esperado en las escrituras del navegador; por defecto utiliza HTTP loopback. CASHWASH_API_ORIGIN es la ubicación interna de la API, exclusivamente del servidor. Exportar estas variables en el proceso Next.js; no usar NEXT_PUBLIC. Al publicar, WEB_ORIGIN debe ser HTTPS, servir todo el frontend/BFF en ese origen y mantener la API en una red interna. Los puertos de prueba 3100/3101 son independientes.
+
+## Uso
+
+1. Registrar la empresa con datos propios y una frase de paso de 15 caracteres o más. Se crea una sucursal y licencia de prueba.
+2. En Servicios, crear tarifas por categoría. En Equipo, crear los accesos necesarios; guardar la contraseña inicial en un canal privado. El empleado debe cambiarla al entrar por primera vez.
+3. En Recepción, buscar una placa o recibir sin placa, elegir categoría y servicios, añadir contacto registrado si existe y recibir. El servidor determina los precios y controla duplicados.
+4. En Operación, consultar las órdenes, asignar una persona, registrar etapas y marcar listo/entregado. El detalle muestra historial y conflictos de versión. La entrega no registra un pago.
+5. En Configuración, editar identidad/color, módulos, sucursales según licencia, etapas y roles. Desactivar empleados conserva su historial; la navegación respeta su activación y los permisos efectivos.
+
+El lavador solo ve sus órdenes asignadas, sin importes ni administración. El contexto propio se refresca cada 30 segundos y el tablero cada 15 segundos mientras la pestaña esté visible; también puede actualizarse manualmente. El servidor vuelve a comprobar permisos, módulos y licencia en cada operación. El tema es la única preferencia guardada en localStorage.
+
+## Alcance y límites
+
+La licencia restringida conserva consultas y bloquea escrituras. El superadmin, previamente aprovisionado con MFA, dispone de un formulario por ID de empresa para actualizar todas las condiciones de una licencia; no hay listado global ni impersonación.
+
+Clientes/vehículos tienen búsqueda y paginación. Catálogo muestra hasta 50 servicios y recepción hasta 100, con indicación del límite; los selectores de contactos usan los primeros 100. El tablero muestra hasta 100 órdenes con aviso; la API ofrece el histórico paginado, cuya pantalla completa está pendiente. Editar/desactivar empleados y reasignar roles todavía no tiene contrato API. No hay recuperación automática de contraseña del propietario, invitaciones por correo, notificaciones push, arrastre de tarjetas ni uso offline.
+
+Caja, facturas, POS, integraciones fiscales/bancarias y módulos previstos continúan pendientes y no presentan acciones que simulen su funcionamiento. Revisar docs/seguridad.md antes de exponer públicamente.

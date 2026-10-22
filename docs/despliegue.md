@@ -4,11 +4,13 @@ No se ha realizado ningún despliegue de producción. Publicar código en main n
 
 ## Local
 
-Node 24, npm ci, npm run dev desde la raíz. PGlite se guarda en .local/database (ignorado por Git), no permite varios procesos concurrentes y no requiere Docker. No iniciar simultáneamente dev y start sobre el mismo directorio.
+Node 24, npm ci y dos terminales desde la raíz: npm run dev para la API, npm run dev:web para Next.js. PGlite se guarda en .local/database (ignorado por Git), no permite varios procesos concurrentes y no requiere Docker. No iniciar simultáneamente dev y start sobre el mismo directorio.
 
 ~~~sh
 npm run build
 npm start
+# En otra terminal:
+npm run start --workspace=@cashwash/web
 ~~~
 
 El build copia las migraciones junto al JavaScript compilado. Reutiliza la misma base de desarrollo. La prueba de salud lee la versión del esquema. El API solo escucha en 127.0.0.1 por defecto.
@@ -21,10 +23,12 @@ Aplicar apps/api/sql/runtime-grants.sql con el propietario de migraciones, tambi
 
 En producción se requieren NODE_ENV=production, DATABASE_URL y MFA_ENCRYPTION_KEY (32 bytes aleatorios en hex). El arranque rechaza PGlite y roles SQL SUPERUSER/BYPASSRLS. El aprovisionamiento de fundadores se realiza expresamente en una terminal privada, con TOTP y cambio inicial obligatorio.
 
-Antes de exposición pública: revisar los pendientes de seguridad, frontend y autenticación; configurar HTTPS/reverse proxy y límites distribuidos; definir backups cifrados, restauración, monitoreo, retención y rotación. Esta versión de plataforma no satisface todavía esos requisitos comerciales.
+La web necesita WEB_ORIGIN con el origen HTTPS público exacto y CASHWASH_API_ORIGIN con el origen interno de la API (solo servidor). Exportar variables en los procesos correspondientes; ver docs/web.md. El proxy HTTPS debe conservar Origin, no cachear rutas privadas y mantener la API fuera del acceso público directo. Next.js y la API tienen políticas NODE_ENV independientes: next start usa su build de producción; la API de desarrollo local sigue con PGlite sin NODE_ENV=production.
+
+Antes de exposición pública: revisar los pendientes de seguridad y autenticación; configurar HTTPS/reverse proxy y límites distribuidos; definir backups cifrados, restauración, monitoreo, retención y rotación. Esta versión de plataforma no satisface todavía esos requisitos comerciales.
 
 ## Entorno cloud reutilizable
 
-Usar el checkout existente: cada tarea ya está aislada; no crear un worktree sin instrucción explícita. El install_script guardado debe ejecutar npm ci, typecheck y build desde /workspace/CashWash. start_skill debe indicar npm run dev y comprobar /health además de una operación autenticada de desarrollo cuando proceda.
+Usar el checkout existente: cada tarea ya está aislada; no crear un worktree sin instrucción explícita. El install_script guardado debe ejecutar npm ci, typecheck y build desde /workspace/CashWash. start_skill debe indicar ambos procesos de desarrollo, comprobar /health de la API y la página/rutas de autenticación de la web, además de las pruebas aisladas de navegador cuando proceda.
 
 Las dependencias y archivos se conservan en snapshot; los procesos deben arrancarse en cada tarea. Guardar el borrador no aplica red ni publica. Revisar/guardar configuración y publicar desde los controles del entorno.

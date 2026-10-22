@@ -72,6 +72,7 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     const session = await request('POST', '/v1/auth/login', undefined, { email: employee.login, password: employee.initialPassword });
     employeeToken = session.json().token;
     assert.equal((await request('GET', '/v1/branches', employeeToken)).json().error, 'PASSWORD_CHANGE_REQUIRED');
+    assert.equal((await request('GET', '/v1/session/context', employeeToken)).json().error, 'PASSWORD_CHANGE_REQUIRED');
     assert.equal((await request('POST', '/v1/auth/password', employeeToken, { currentPassword: employee.initialPassword, newPassword: password })).statusCode, 204);
     assert.equal((await request('GET', '/v1/me', employeeToken)).statusCode, 401, 'Cambio revoca todas las sesiones');
     const logged = await request('POST', '/v1/auth/login', undefined, { email: employee.login, password });
@@ -79,6 +80,41 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     assert.equal((await request('GET', '/v1/branches', employeeToken)).json().length, 1, 'Restricción a sucursal');
     const users = (await request('GET', '/v1/employees', a.token)).json();
     assert.ok(users.every((u: object) => !('password_hash' in u) && !('initialPassword' in u)));
+  });
+  await t.test('contexto de sesión refleja permisos, módulos y licencia sin exponer otra empresa', async () => {
+    const response = await request('GET', '/v1/session/context', a.token);
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    const owner = response.json();
+    assert.equal(owner.tenant.id, a.tenantId);
+    assert.ok(owner.permissions.includes('orders.prices'));
+    assert.equal(owner.license.readOnly, false);
+    assert.equal('rnc' in owner.tenant, false);
+    const worker = (await request('GET', '/v1/session/context', employeeToken)).json();
+    assert.equal(worker.user.branchId, a.branchId);
+    assert.ok(!worker.permissions.includes('orders.prices'));
+    assert.ok(!worker.permissions.includes('roles.write'));
+    assert.equal((await request('GET', '/v1/session/context', b.token)).json().tenant.id, b.tenantId);
+    assert.equal((await request('GET', '/v1/session/context?tenantId=' + b.tenantId, a.token)).statusCode, 400);
+    assert.equal((await request('GET', '/v1/session/context')).statusCode, 401);
+    await request('PATCH', '/v1/modules/employees', a.token, { enabled: false });
+    const disabled = (await request('GET', '/v1/session/context', a.token)).json();
+    assert.equal(disabled.modules.find((m: { key: string }) => m.key === 'employees').effectiveEnabled, false);
+    await request('PATCH', '/v1/modules/employees', a.token, { enabled: true });
+    await db.tx((sql) => sql.query("UPDATE licenses SET status='SUSPENDED'"), a.tenantId);
+    assert.equal((await request('GET', '/v1/session/context', a.token)).json().license.readOnly, true);
+    assert.equal((await request('POST', '/v1/branches', a.token, { name: 'Suspendida' })).json().error, 'LICENSE_READ_ONLY');
+    await db.tx((sql) => sql.query("UPDATE licenses SET status='TRIAL'"), a.tenantId);
+    const role = (await request('GET', '/v1/roles', a.token)).json().find((r: { name: string }) => r.name === 'WASHER');
+    try {
+      await db.tx((sql) => sql.query("UPDATE roles SET permissions='[]' WHERE id=$1", [role.id]), a.tenantId);
+      const noPermissions = await request('GET', '/v1/session/context', employeeToken);
+      assert.equal(noPermissions.statusCode, 200);
+      assert.deepEqual(noPermissions.json().permissions, []);
+      assert.equal((await request('GET', '/v1/branches', employeeToken)).statusCode, 403);
+    } finally {
+      await db.tx((sql) => sql.query('UPDATE roles SET permissions=$1 WHERE id=$2', [JSON.stringify(role.permissions), role.id]), a.tenantId);
+    }
   });
   await t.test('lavador no cambia permisos, roles, empresa, empleados o licencia', async () => {
     for (const url of ['/v1/roles', '/v1/employees', '/v1/branches']) assert.equal((await request('POST', url, employeeToken, {})).statusCode, 403);
@@ -150,6 +186,20 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
       assert.equal(result.statusCode, 409);
       assert.equal(result.json().error, 'INTEGRATION_NOT_CONFIGURED');
     }
+  });
+  await t.test('usuarios detrás del BFF no comparten cuota y tokens inventados no evaden el límite', async () => {
+    const proxyApp = await buildApp(db);
+    try {
+      for (let i = 0; i < 101; i++) {
+        const result = await proxyApp.inject({ method: 'GET', url: '/v1/me', remoteAddress: '127.0.8.1', headers: { authorization: 'Bearer ' + a.token } });
+        assert.equal(result.statusCode, i < 100 ? 200 : 429);
+      }
+      assert.equal((await proxyApp.inject({ method: 'GET', url: '/v1/me', remoteAddress: '127.0.8.1', headers: { authorization: 'Bearer ' + b.token } })).statusCode, 200);
+      for (let i = 0; i < 101; i++) {
+        const result = await proxyApp.inject({ method: 'GET', url: '/v1/me', remoteAddress: '127.0.9.1', headers: { authorization: 'Bearer ' + randomBytes(32).toString('base64url') } });
+        assert.equal(result.statusCode, i < 100 ? 401 : 429);
+      }
+    } finally { await proxyApp.close(); }
   });
   await t.test('sesión caducada y logout impiden reutilizar token', async () => {
     await db.tx((sql) => sql.query("UPDATE auth_sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1", [b.userId]));
