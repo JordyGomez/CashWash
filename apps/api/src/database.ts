@@ -9,8 +9,20 @@ export interface Database {
   tx<T>(work: (sql: Sql) => Promise<T>, tenantId?: string): Promise<T>;
   close(): Promise<void>;
 }
-const migration = () => readFile(new URL('../migrations/001_platform.sql', import.meta.url), 'utf8');
+export const schemaVersion = 2;
+const migrations = ['001_platform.sql', '002_wash_operations.sql'];
 const runtimeGrants = () => readFile(new URL('../sql/runtime-grants.sql', import.meta.url), 'utf8');
+async function applyMigrations(sql: Sql, exec: (text: string) => Promise<unknown>) {
+  const exists = (await sql.query<{ name: string | null }>("SELECT to_regclass('public.schema_migrations') AS name"))[0]?.name;
+  const applied = exists ? await sql.query<{ version: number }>('SELECT version FROM schema_migrations') : [];
+  if (applied.some((row) => row.version > schemaVersion)) throw new Error('El esquema es más reciente que esta versión de la API');
+  for (let index = 0; index < migrations.length; index++) {
+    const version = index + 1;
+    if (applied.some((row) => row.version === version)) continue;
+    await exec(await readFile(new URL('../migrations/' + migrations[index], import.meta.url), 'utf8'));
+    await sql.query('INSERT INTO schema_migrations(version) VALUES ($1) ON CONFLICT DO NOTHING', [version]);
+  }
+}
 // Compilación conserva la misma relación con migrations (copiada por build).
 export async function migratePostgres(url: string) {
   const client = new pg.Client({ connectionString: url });
@@ -18,8 +30,7 @@ export async function migratePostgres(url: string) {
   try {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('cashwash:migrations'))");
-    const exists = await client.query("SELECT to_regclass('public.schema_migrations') AS name");
-    if (!exists.rows[0].name) await client.query(await migration());
+    await applyMigrations({ async query<T extends Record<string, unknown>>(sql: string, values?: unknown[]) { return (await client.query<T>(sql, values)).rows; } }, (text) => client.query(text));
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; }
   finally { await client.end(); }
@@ -31,8 +42,8 @@ export async function connectDatabase(options: { url?: string; dataDir?: string;
     try {
       const role = await pool.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
       if (role.rows[0].rolsuper || role.rows[0].rolbypassrls) throw new Error('Usar un rol de runtime sin SUPERUSER ni BYPASSRLS');
-      const schema = await pool.query('SELECT version FROM schema_migrations WHERE version = 1');
-      if (schema.rowCount !== 1) throw new Error('Aplicar la migración de plataforma antes de arrancar');
+      const schema = await pool.query('SELECT max(version)::int AS version FROM schema_migrations');
+      if (schema.rows[0]?.version !== schemaVersion) throw new Error('Aplicar las migraciones pendientes antes de arrancar');
       const ownership = await pool.query("SELECT count(*)::int AS owned FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)");
       if (ownership.rows[0].owned > 0) throw new Error('El runtime no puede ser propietario de las tablas; usar otro rol de migración');
     } catch (e) { await pool.end(); throw e; }
@@ -53,13 +64,10 @@ export async function connectDatabase(options: { url?: string; dataDir?: string;
   }
   const embedded = new PGlite(options.dataDir);
   await embedded.waitReady;
-  const exists = await embedded.query<{ name: string | null }>("SELECT to_regclass('public.schema_migrations') AS name");
-  if (!exists.rows[0]?.name) {
-    await embedded.transaction(async (t) => {
-      await t.exec(await migration());
-      await t.exec(await runtimeGrants());
-    });
-  }
+  await embedded.transaction(async (t) => {
+    await applyMigrations({ async query<T extends Record<string, unknown>>(sql: string, values?: unknown[]) { return (await t.query<T>(sql, values)).rows; } }, (text) => t.exec(text));
+    await t.exec(await runtimeGrants());
+  });
   return {
     tx: (work, tenantId) => embedded.transaction(async (t) => {
       await t.exec('SET LOCAL ROLE cashwash_runtime');

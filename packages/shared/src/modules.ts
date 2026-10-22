@@ -21,15 +21,17 @@ export const moduleDefinitions = {
 
 export type ModuleKey = keyof typeof moduleDefinitions;
 export const permissions = ['tenant.read', 'tenant.write', 'branches.read', 'branches.write',
-  'employees.read', 'employees.write', 'roles.write', 'modules.write', 'audit.read'] as const;
+  'employees.read', 'employees.write', 'roles.write', 'modules.write', 'audit.read',
+  'customers.read', 'customers.write', 'catalog.read', 'catalog.write',
+  'orders.read', 'orders.create', 'orders.transition', 'orders.assign', 'orders.cancel', 'orders.deliver', 'orders.prices', 'workflow.write'] as const;
 export type Permission = typeof permissions[number];
 export const builtInRoles: Record<string, readonly Permission[]> = {
   OWNER: permissions,
-  BRANCH_ADMIN: ['tenant.read', 'branches.read', 'employees.read', 'employees.write', 'audit.read'],
-  MANAGER: ['tenant.read', 'branches.read', 'employees.read'],
-  CASHIER: ['tenant.read', 'branches.read'],
-  RECEPTIONIST: ['tenant.read', 'branches.read'],
-  WASHER: ['tenant.read', 'branches.read'],
-  DETAILER: ['tenant.read', 'branches.read'],
-  SUPERVISOR: ['tenant.read', 'branches.read', 'employees.read'],
+  BRANCH_ADMIN: ['tenant.read', 'branches.read', 'employees.read', 'employees.write', 'audit.read', 'customers.read', 'customers.write', 'catalog.read', 'catalog.write', 'orders.read', 'orders.create', 'orders.transition', 'orders.assign', 'orders.cancel', 'orders.deliver', 'orders.prices'],
+  MANAGER: ['tenant.read', 'branches.read', 'employees.read', 'customers.read', 'customers.write', 'catalog.read', 'orders.read', 'orders.create', 'orders.transition', 'orders.assign', 'orders.cancel', 'orders.deliver', 'orders.prices'],
+  CASHIER: ['tenant.read', 'branches.read', 'customers.read', 'catalog.read', 'orders.read', 'orders.deliver', 'orders.prices'],
+  RECEPTIONIST: ['tenant.read', 'branches.read', 'customers.read', 'customers.write', 'catalog.read', 'orders.read', 'orders.create', 'orders.transition', 'orders.assign', 'orders.deliver', 'orders.prices'],
+  WASHER: ['tenant.read', 'branches.read', 'orders.read', 'orders.transition'],
+  DETAILER: ['tenant.read', 'branches.read', 'orders.read', 'orders.transition'],
+  SUPERVISOR: ['tenant.read', 'branches.read', 'employees.read', 'orders.read', 'orders.transition', 'orders.assign'],
 };

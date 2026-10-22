@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.1.0:** arquitectura inicial y backend funcional de la plataforma. No es un producto terminado ni está autorizado para facturar o cobrar mediante adquirentes. Esta entrega no incluye frontend, órdenes de lavado, POS ni emisión fiscal.
+**Estado 0.2.0:** plataforma y API operativa de car wash. Incluye recepción, catálogo, cotización, órdenes y trazabilidad. No es un producto terminado ni está autorizado para facturar o cobrar mediante adquirentes. Todavía no hay frontend, POS ni emisión fiscal.
 
 ## Desarrollo
 
@@ -32,8 +32,13 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Consulta de licencias, restricciones por vencimiento, suspensión y reactivación administrativa auditada.
 - Registro de módulos con dependencias y diferencias entre contratación, implementación y activación.
 - Aprovisionamiento explícito de fundadores con TOTP obligatorio, secreto cifrado y sin cuentas predeterminadas.
+- Clientes rápidos, vehículos con placa opcional y búsqueda por placa normalizada.
+- Servicios por sucursal, precios por categoría y cotización calculada en el servidor.
+- Recepción idempotente, prevención de órdenes activas duplicadas y precios históricos.
+- Asignación por sucursal, estados configurables, historial y control de cambios simultáneos.
+- API de tablero con conteos auténticos; los lavadores solo ven sus órdenes y no sus importes.
 
-Los módulos todavía no implementados no pueden activarse. El núcleo operations es una dependencia estructural; no significa que ya exista el flujo de lavado. DGII, CardNET y AZUL devuelven un bloqueo explícito de configuración.
+Los módulos todavía no implementados no pueden activarse. Una orden y su importe operativo no constituyen factura, pago o comprobante fiscal. El tablero se consulta por HTTP; todavía no hay push en tiempo real. DGII, CardNET y AZUL devuelven un bloqueo explícito de configuración.
 
 ## Documentación
 
@@ -41,6 +46,7 @@ Los módulos todavía no implementados no pueden activarse. El núcleo operation
 - [Investigación preliminar y fuentes pendientes](docs/investigacion-carwash.md)
 - [Arquitectura](docs/arquitectura.md), [modelo de datos](docs/modelo-datos.md), [aislamiento](docs/multi-tenant.md)
 - [API y ejemplos](docs/api.md), [roles](docs/roles-permisos.md), [seguridad](docs/seguridad.md)
+- [Operación de lavado y límites actuales](docs/operaciones.md)
 - [Módulos](docs/modulos.md), [licencias](docs/licencias.md)
 - [DGII](docs/facturacion-dgii.md), [CardNET](docs/integracion-cardnet.md), [AZUL](docs/integracion-azul.md), [Bridge](docs/agente-local.md)
 - [Despliegue](docs/despliegue.md), [pruebas](docs/pruebas.md), [dependencias externas](docs/pendientes-externos.md)

@@ -11,3 +11,5 @@ GRANT SELECT ON schema_migrations TO cashwash_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenants, branches, roles, auth_users, auth_sessions, licenses, tenant_modules TO cashwash_runtime;
 GRANT SELECT, INSERT ON audit_events TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON customers, vehicles, services, service_prices, wash_workflows, wash_orders TO cashwash_runtime;
+GRANT SELECT, INSERT ON wash_order_lines, wash_order_history TO cashwash_runtime;

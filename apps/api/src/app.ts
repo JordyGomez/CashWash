@@ -3,7 +3,9 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { z, ZodError } from 'zod';
 import { randomUUID } from 'node:crypto';
-import type { Database, Sql } from './database.js';
+import { schemaVersion, type Database, type Sql } from './database.js';
+import type { User, License, Context } from './context.js';
+import { registerOperations } from './operations.js';
 import { checkPassword, decryptSecret, hashPassword, newPassword, newToken, tokenHash, validTotpStep } from './security.js';
 import { HttpError, requireValue } from './errors.js';
 import { branding } from '../../../packages/config/src/branding.js';
@@ -16,9 +18,6 @@ const password = z.string().min(15).max(128);
 const registerSchema = z.object({ email, password, businessName: label, ownerName: label }).strict();
 const loginSchema = z.object({ email, password: z.string().min(1).max(128), code: z.string().regex(/^\d{6}$/).optional() }).strict();
 const settingSchema = z.object({ name: label, legalName: label.nullable().optional(), rnc: z.string().regex(/^(\d{9}|\d{11})$/).nullable().optional(), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i), version: z.number().int().positive() }).strict();
-type User = Record<string, unknown> & { id: string; email: string; display_name: string; tenant_id: string | null; branch_id: string | null; role_id: string | null; platform_admin: boolean; must_change_password: boolean };
-type License = Record<string, unknown> & { status: string; expires_at: Date | string; grace_until: Date | string | null; max_branches: number; max_employees: number; entitled_modules: ModuleKey[] };
-type Context = { user: User; license: License; permissions: Permission[] };
 
 export function licenseAllowsWrites(license: License, now = Date.now()): boolean {
   if (['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(license.status) && new Date(license.expires_at).getTime() > now) return true;
@@ -67,8 +66,8 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     app.log.error({ code: fault.code }, 'Error interno');
     return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
   });
-  app.get('/health', async () => { await db.tx((sql) => sql.query('SELECT version FROM schema_migrations WHERE version=1')); return { status: 'ok', version: '0.1.0' }; });
-  app.get('/', async () => ({ ...branding, phase: 'platform-foundation', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
+  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.2.0', schemaVersion }; });
+  app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
 
   app.post('/v1/auth/register', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (request, reply) => {
     const body = registerSchema.parse(request.body), tenantId = randomUUID(), userId = randomUUID(), branchId = randomUUID();
@@ -250,5 +249,6 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);
     throw new HttpError(409, 'INTEGRATION_NOT_CONFIGURED', 'Requiere implementación, afiliación, credenciales y validación oficial; no se procesó ninguna operación');
   });
+  registerOperations(app, tenantAction, audit);
   return app;
 }

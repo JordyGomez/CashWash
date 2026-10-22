@@ -2,7 +2,7 @@
 
 Fuente solicitada: https://developers.cardnet.com.do/guias/integracion-caja/
 
-Consulta 2026-10-22: CONNECT 403 por política de red. No se descargó ni verificó el contrato ECR. No existe adaptador de cobro implementado, afiliación, terminal homologada ni aprobación comercial de esta plataforma.
+Primera consulta 2026-10-22: CONNECT 403. Revisión 0.2: la petición llega al host y devuelve HTTP 200, pero el cuerpo solo contiene un desafío de seguridad Incapsula, sin la guía técnica. Un estado 200 no prueba acceso a la documentación. No se descargó ni verificó el contrato ECR. No existe adaptador de cobro implementado, afiliación, terminal homologada ni aprobación comercial de esta plataforma.
 
 El brief pide estudiar TCP/IP, posible puerto 7060, lista blanca de IP, tramas ENQ/ACK/SYN/EOM/EOT/FS, venta, reversos, cierre, anulación, consultas y conciliación. Son puntos por confirmar según la versión habilitada; no se han convertido en constantes de un protocolo supuesto.
 

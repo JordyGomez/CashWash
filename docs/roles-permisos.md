@@ -11,7 +11,9 @@ Permisos fuente: packages/shared/src/modules.ts. OWNER tiene todas las acciones 
 | WASHER / DETAILER | Lectura de negocio y sucursal |
 | SUPERVISOR | Lectura de negocio, sucursal y personal |
 
-Los permisos operativos, financieros, de descuentos y reportes se añadirán cuando existan sus dominios; un rol llamado CASHIER todavía no puede cobrar.
+Se añadieron permisos de clientes, catálogo, lectura/creación/transición/asignación/cancelación/entrega de órdenes, consulta de importes y edición del flujo. El dueño conserva todos; administración de sucursal y encargados gestionan su alcance; recepción recibe/asigna/entrega; caja consulta importes y entrega; supervisión asigna y transiciona. Lavadores/detalladores únicamente consultan y transicionan sus órdenes asignadas, sin importes.
+
+Los permisos financieros, descuentos y reportes se añadirán con sus dominios; un rol llamado CASHIER todavía no puede cobrar. Los nuevos permisos se añaden a roles de sistema existentes mediante migración; roles personalizados se conservan sin concesiones automáticas.
 
 El dueño crea roles personalizados con un subconjunto de sus permisos. Crear un empleado no admite rol OWNER ni permisos que el creador no posea. El reset aplica la misma restricción. El administrador de sucursal no puede asignar otra sucursal. Cambiar permisos persistidos se observa en la siguiente petición sin reiniciar sesiones; no hay aún notificaciones push de ese cambio.
 

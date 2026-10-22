@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -35,8 +35,9 @@ try {
     await client.query(grants); // Los permisos también deben poder reaplicarse.
   } finally { await client.end(); }
   const runtimeUrl = 'postgresql://cashwash_runtime:' + runtimePassword + '@127.0.0.1:' + port + '/cashwash';
+  const tests = (await readdir('tests')).filter((name) => name.endsWith('.test.ts')).sort().map((name) => 'tests/' + name);
   const status = await new Promise<number>((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=1', 'tests/platform.test.ts', 'tests/security.test.ts'], { stdio: 'inherit', env: { ...process.env, TEST_DATABASE_URL: runtimeUrl } });
+    const child = spawn(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=1', ...tests], { stdio: 'inherit', env: { ...process.env, TEST_DATABASE_URL: runtimeUrl } });
     child.once('error', reject); child.once('exit', (code) => resolve(code ?? 1));
   });
   if (status !== 0) process.exitCode = status;

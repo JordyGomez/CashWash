@@ -52,11 +52,25 @@ try {
   const branch = await fetch(base + '/v1/branches', { headers: { authorization: 'Bearer ' + session.token } });
   assert.equal(branch.status, 200);
   assert.equal((await branch.json() as { tenant_id: string }[])[0]!.tenant_id, registration.tenantId);
+  const branches = await fetch(base + '/v1/branches', { headers: { authorization: 'Bearer ' + session.token } });
+  const branchId = (await branches.json() as { id: string }[])[0]!.id;
+  async function authorizedPost(path: string, body: Record<string, unknown>, key?: string) {
+    return fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.token, ...(key ? { 'idempotency-key': key } : {}) }, body: JSON.stringify(body) });
+  }
+  const vehicle = await authorizedPost('/v1/vehicles', { category: 'SEDAN' }); assert.equal(vehicle.status, 201);
+  const vehicleId = (await vehicle.json() as { id: string }).id;
+  const service = await authorizedPost('/v1/services', { branchId, name: 'Lavado de prueba temporal', durationMinutes: 20, prices: [{ category: 'SEDAN', amountMinor: 35000 }] }); assert.equal(service.status, 201);
+  const serviceId = (await service.json() as { id: string }).id;
+  const order = await authorizedPost('/v1/orders', { branchId, vehicleId, serviceIds: [serviceId] }, crypto.randomUUID()); assert.equal(order.status, 201);
+  const orderId = (await order.json() as { id: string }).id;
   await stop();
   await start();
   const persisted = await fetch(base + '/v1/tenant', { headers: { authorization: 'Bearer ' + session.token } });
   assert.equal(persisted.status, 200, 'Sesión y empresa deben persistir tras reiniciar el proceso');
   assert.equal((await persisted.json() as { tenant: { id: string } }).tenant.id, registration.tenantId);
+  const persistedOrder = await fetch(base + '/v1/orders/' + orderId, { headers: { authorization: 'Bearer ' + session.token } });
+  assert.equal(persistedOrder.status, 200);
+  assert.equal((await persistedOrder.json() as { total_minor: number }).total_minor, 35000);
   assert.equal((await fetch(base + '/v1/tenant')).status, 401);
-  console.log('Smoke HTTP compilado aprobado: registro, login, sucursal y persistencia después de reinicio.');
+  console.log('Smoke HTTP compilado aprobado: registro, login, recepción, precio y orden conservados después de reinicio.');
 } finally { await stop(); await rm(folder, { recursive: true, force: true }); }

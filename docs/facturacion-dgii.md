@@ -17,3 +17,5 @@ El futuro motor considerará intención fiscal, perfil del emisor/receptor, rég
 Previo a fase 6: identificar modalidad propia/proveedor autorizado, XML/XSD y versiones oficiales, certificado y custodia de clave, autorización, pruebas/certificación, secuencias, QR/representación impresa, consultas, acuses, notas de corrección, contingencias y reportes 606–609 aplicables. Envío técnico, recepción y aceptación fiscal serán estados diferentes.
 
 No hay endpoints DGII, certificados, credenciales o secuencias inventados. La integración real permanece bloqueada hasta completar investigación y habilitación por negocio.
+
+Revisión 0.2, 2026-10-22: el entorno ahora indica red habilitada. Las tres páginas se reintentaron y devolvieron HTTP 403 con una página de acceso denegado del sitio. Ya no se diagnostica automáticamente como falta de allowlist. Es necesario obtener documentación oficial legible por un canal permitido antes de fijar reglas, XSD o plazos.

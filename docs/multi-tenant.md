@@ -14,4 +14,6 @@ Sucursal: empleados ligados a sucursal solo ven su sucursal; el restablecimiento
 
 Las pruebas intentan lectura, UPDATE e INSERT cruzados, roles ajenos, parámetros falsificados y fuga del contexto al reutilizar transacciones. Se ejecutan en PGlite y PostgreSQL.
 
+En 0.2 se extiende FORCE RLS a clientes, vehículos, servicios, tarifas, flujo, órdenes, líneas e historial. Las referencias compuestas controlan empresa en cliente/vehículo/sucursal/servicio/empleado. Asignaciones y catálogo verifican además la sucursal; el trabajador solo ve órdenes asignadas a él y los importes requieren permiso separado.
+
 Pendiente: almacenamiento de fotos, caché, colas, exportaciones y eventos en vivo; cuando existan deberán propagar y verificar el tenant en cada consumidor. No afirmar aislamiento de componentes aún no construidos. El almacén global de autenticación y la separación de roles SQL requieren revisión de seguridad antes de comercialización.
