@@ -1,0 +1,13 @@
+-- Ejecutar con el propietario del esquema DESPUÉS de db:migrate.
+-- La autenticación de este rol se configura por el operador/gestor de secretos.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cashwash_runtime') THEN
+    CREATE ROLE cashwash_runtime LOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+END $$;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO cashwash_runtime;
+GRANT SELECT ON schema_migrations TO cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON tenants, branches, roles, auth_users, auth_sessions, licenses, tenant_modules TO cashwash_runtime;
+GRANT SELECT, INSERT ON audit_events TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM cashwash_runtime;
