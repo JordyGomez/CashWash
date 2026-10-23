@@ -174,7 +174,7 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     assert.equal((await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password, code })).json().error, 'INVALID_MFA');
     const adminToken = login.json().token;
     assert.equal((await request('GET', '/v1/tenant', adminToken)).statusCode, 403, 'No hay bypass de tenant para soporte');
-    const update = await request('PATCH', '/v1/platform/tenants/' + a.tenantId + '/license', adminToken, { status: 'ACTIVE', expiresAt: new Date(Date.now() + 86400000).toISOString(), maxBranches: 3, maxEmployees: 10, modules: ['operations', 'employees'], reason: 'Reactivación autorizada en prueba automatizada' });
+    const update = await request('PATCH', '/v1/platform/tenants/' + a.tenantId + '/license', adminToken, { version: 1, status: 'ACTIVE', expiresAt: new Date(Date.now() + 86400000).toISOString(), maxBranches: 3, maxEmployees: 10, modules: ['operations', 'employees'], reason: 'Reactivación autorizada en prueba automatizada' });
     assert.equal(update.statusCode, 200, update.body);
     assert.equal((await request('GET', '/v1/tenant', a.token)).json().license.readOnly, false);
     assert.equal((await request('POST', '/v1/branches', a.token, { name: 'Reactivada' })).statusCode, 201);

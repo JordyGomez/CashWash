@@ -40,6 +40,7 @@ export async function testInvitation(
     maxBranches: 1,
     maxEmployees: 5,
     modules: ['operations', 'employees', 'billing'],
+    commercial: { planName: 'Personalizado', billingCycle: 'CUSTOM', priceMinor: null, currency: 'DOP' },
     ...overrides,
   };
   await db.tx((sql) =>

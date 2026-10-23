@@ -11,7 +11,7 @@ import {
 
 const objectId = '[0-9a-f-]{36}';
 const read = new RegExp(
-  '^(platform/(tenants|invitations)|me|session/context|tenant|branches(/' +
+  '^(platform/(tenants(/' + objectId + '/license/history)?|invitations)|me|session/context|tenant|branches(/' +
     objectId +
     ')?|roles|employees|modules|audit|customers|vehicles|services|operators|orders(/' +
     objectId +

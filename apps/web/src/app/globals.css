@@ -2590,6 +2590,33 @@ dialog::backdrop {
     width: 100%;
   }
 }
+.detail-list {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.detail-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.detail-list dt {
+  color: var(--muted);
+  min-width: 150px;
+}
+.detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.license-event {
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+  margin-top: 20px;
+}
+.license-event summary {
+  cursor: pointer;
+  color: var(--muted);
+}
 @media print {
   body:has(.receipt-copy) {
     background: white;

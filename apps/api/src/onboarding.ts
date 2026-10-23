@@ -162,7 +162,7 @@ export function registerOnboarding(
           [userId, body.email, encoded, tenantId, roles.OWNER, body.ownerName],
         );
         await sql.query(
-          'INSERT INTO licenses(tenant_id,status,expires_at,max_branches,max_employees,entitled_modules,approved_at,approved_by) VALUES($1,$2,$3,$4,$5,$6,now(),$7)',
+          'INSERT INTO licenses(tenant_id,status,expires_at,max_branches,max_employees,entitled_modules,approved_at,approved_by,plan_name,billing_cycle,price_minor,currency) VALUES($1,$2,$3,$4,$5,$6,now(),$7,$8,$9,$10,$11)',
           [
             tenantId,
             terms.status,
@@ -171,6 +171,10 @@ export function registerOnboarding(
             terms.maxEmployees,
             JSON.stringify([...new Set(terms.modules)]),
             invite.issued_by,
+            terms.commercial.planName,
+            terms.commercial.billingCycle,
+            terms.commercial.priceMinor,
+            terms.commercial.currency,
           ],
         );
         for (const key of Object.keys(moduleDefinitions))

@@ -14,7 +14,7 @@ Variables privadas obligatorias en Production:
 
 El despliegue actual conserva temporalmente Neon Free en `iad1`. El destino elegido es el Supabase de Yordi Lewis; falta identificar y configurar su proyecto antes de migrar datos y cambiar DATABASE_URL. Sus variables con prefijo `CASHWASH_DB_` corresponden al aprovisionamiento del proveedor; `DATABASE_URL` usa credenciales separadas de runtime. La conexión propietaria se usa únicamente para aplicar las migraciones y `runtime-grants.sql`, nunca como conexión de la API. No ejecutar migraciones durante el build ni cada invocación. Las variables de producción no se comparten con Preview: antes de desplegar un preview funcional, conectar una base independiente y configurar su propia clave MFA.
 
-Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=4`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
+Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=5`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
 
 `npm run test:vercel`, después del build y con Docker, inicia Next.js con la API integrada y PostgreSQL efímero. Verifica salud real, registro, origen HTTPS de Preview, cookie Secure/HttpOnly, sesión y revocación sin publicar datos de prueba.
 
@@ -35,7 +35,7 @@ El build copia las migraciones junto al JavaScript compilado. Reutiliza la misma
 
 El operador crea base y usuario de migraciones; usa MIGRATION_DATABASE_URL en un canal seguro y ejecuta npm run db:migrate. El comando es transaccional, se serializa con un advisory lock y aplica las migraciones pendientes en orden; puede repetirse sin duplicar datos.
 
-Aplicar apps/api/sql/runtime-grants.sql con el propietario de migraciones, también después de actualizar el esquema, configurar la autenticación del rol cashwash_runtime en el gestor de secretos y suministrar su conexión mediante DATABASE_URL. No usar el propietario de migraciones como runtime. No se desactiva verificación TLS; la cadena de confianza debe configurarse según el proveedor. PGlite aplica la actualización local conservando la base; se verifica upgrade desde 0.1 y desde 0.3, conservando datos, roles personalizados y contratos pagados. En 0.5 /health debe indicar schemaVersion=4. Reiniciar un único proceso de API tras migrar y reaplicar grants.
+Aplicar apps/api/sql/runtime-grants.sql con el propietario de migraciones, también después de actualizar el esquema, configurar la autenticación del rol cashwash_runtime en el gestor de secretos y suministrar su conexión mediante DATABASE_URL. No usar el propietario de migraciones como runtime. No se desactiva verificación TLS; la cadena de confianza debe configurarse según el proveedor. PGlite aplica la actualización local conservando la base; se verifica upgrade desde 0.1, 0.3 y 0.5, conservando datos, roles personalizados y contratos pagados. En 0.6 /health debe indicar schemaVersion=5. Reiniciar un único proceso de API tras migrar y reaplicar grants.
 
 En producción se requieren NODE_ENV=production, DATABASE_URL y MFA_ENCRYPTION_KEY (32 bytes aleatorios en hex). El arranque rechaza PGlite y roles SQL SUPERUSER/BYPASSRLS. El aprovisionamiento de fundadores se realiza expresamente en una terminal privada, con TOTP y cambio inicial obligatorio.
 
@@ -52,3 +52,7 @@ Las dependencias y archivos se conservan en snapshot; los procesos deben arranca
 ## Actualizar a 0.5
 
 Aplicar la migración 004 y reaplicar runtime-grants.sql con la conexión de migraciones antes de publicar el build 0.5. Emite invitaciones privadas de fundador si no existen sus cuentas; entregar sus códigos por el gestor de secretos. No ejecutar el aprovisionamiento que imprime contraseñas/TOTP dentro de logs de despliegue. Después, verificar `/api/health`, el rechazo de `/api/backend/auth/register` sin invitación, `/superadmin` y `/superadmin/activar`.
+
+## Actualizar a 0.6
+
+Aplicar la migración 005 con el migrador y reaplicar permisos antes de activar el build 0.6. Mantener la conexión actual y la clave MFA existente. Este cambio no migra a Supabase ni modifica accesos de fundadores. Verificar salud con esquema 5, licencias e historial. Los clientes antiguos de la ruta PATCH deben enviar la versión actual; no se admiten sobrescrituras sin versión.

@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.5.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. La emisión fiscal, las terminales integradas y la preparación comercial siguen pendientes.
+**Estado 0.6.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. El superadmin controla invitaciones y licencias con plan, período, precio acordado e historial. La emisión fiscal, las terminales integradas y el cobro de suscripciones siguen pendientes.
 
 ## Desarrollo
 
@@ -33,7 +33,7 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Empleados, contraseña inicial aleatoria mostrada una vez, cambio obligatorio y restablecimiento autorizado.
 - Ocho roles iniciales, roles personalizados y controles de empresa, sucursal y permisos.
 - Configuración empresarial con versión, aislamiento RLS, auditoría inmutable para el rol de ejecución.
-- Consulta de licencias, restricciones por vencimiento, suspensión y reactivación administrativa auditada.
+- Licencias con plan, período mensual/anual/personalizado, precio DOP/USD opcional, restricciones por vencimiento e historial administrativo; cambios concurrentes protegidos por versión.
 - Registro de módulos con dependencias y diferencias entre contratación, implementación y activación.
 - Superadmins fundadores con aprovisionamiento privado, TOTP obligatorio, secreto cifrado y cambio inicial de contraseña; panel `/superadmin` para empresas, licencias e invitaciones.
 - Clientes rápidos, vehículos con placa opcional y búsqueda por placa normalizada.

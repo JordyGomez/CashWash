@@ -275,7 +275,7 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       const result = await call(
         'PATCH',
         '/v1/platform/tenants/' + tenantId + '/license',
-        { ...terms, reason: 'Revisión de licencia por LosYordis' },
+        { ...terms, version: 1, reason: 'Revisión de licencia por LosYordis' },
         adminToken,
       );
       assert.equal(result.statusCode, 200, result.body);

@@ -4,28 +4,10 @@ import { permissions, type Permission } from '@cashwash/shared/modules';
 import { washStates, type WashState } from '@cashwash/shared/operations';
 import { api, can, stateNames, useResource } from '../lib/client';
 import type { Branch, Session } from '../lib/types';
+import { moduleNames } from '../lib/modules';
+import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
 import { Field, Icon, Loading, Notice, SectionHeading } from './ui';
 
-const moduleNames: Record<string, string> = {
-  operations: 'Operación del car wash',
-  employees: 'Control de empleados',
-  billing: 'Caja y cobros',
-  inventory: 'Inventario',
-  beverages: 'Venta de bebidas',
-  memberships: 'Membresías',
-  appointments: 'Citas y reservas',
-  commissions: 'Comisiones',
-  tips: 'Propinas',
-  mobile_wash: 'Lavado a domicilio',
-  loyalty: 'Fidelización',
-  detailing: 'Detailing especializado',
-  photos: 'Fotografías e inspección',
-  notifications: 'Notificaciones',
-  expenses: 'Control de gastos',
-  advanced_reports: 'Reportes avanzados',
-  electronic_invoicing: 'Facturación electrónica',
-  integrated_terminals: 'Terminales integradas',
-};
 const permissionNames: Record<Permission, string> = {
   'tenant.read': 'Consultar el negocio',
   'tenant.write': 'Editar el negocio',
@@ -61,7 +43,10 @@ const permissionNames: Record<Permission, string> = {
 };
 type SettingsData = {
   tenant: Session['tenant'] & { legal_name: string | null; rnc: string | null; version: number };
-  license: { max_branches: number; max_employees: number };
+  license: CommercialLicense & {
+    max_branches: number; max_employees: number; status: string;
+    expires_at: string; grace_until: string | null; approved: boolean;
+  };
 };
 export function Settings({
   session,
@@ -108,6 +93,19 @@ export function Settings({
         <Loading />
       ) : (
         <div className="settings-grid">
+          <section className="surface">
+            <h2>Mi licencia</h2>
+            <dl className="detail-list">
+              <div><dt>Estado</dt><dd>{details.data.license.approved ? licenseStates[details.data.license.status] : 'Pendiente de aprobación por LosYordis'}</dd></div>
+              <div><dt>Plan</dt><dd>{details.data.license.plan_name}</dd></div>
+              <div><dt>Período</dt><dd>{billingCycles[details.data.license.billing_cycle]}</dd></div>
+              <div><dt>Precio acordado</dt><dd>{licensePrice(details.data.license)}</dd></div>
+              <div><dt>Vencimiento</dt><dd>{new Date(details.data.license.expires_at).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>
+              {details.data.license.grace_until && <div><dt>Fin de gracia</dt><dd>{new Date(details.data.license.grace_until).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
+              <div><dt>Límites contratados</dt><dd>{details.data.license.max_branches} sucursal(es) · {details.data.license.max_employees} persona(s), incluido el dueño</dd></div>
+            </dl>
+            <p className="help">LosYordis autoriza las renovaciones y los cambios de plan.</p>
+          </section>
           <section className="surface">
             <h2>Identidad del negocio</h2>
             <p className="help">Estos datos identifican tu empresa dentro de la plataforma.</p>

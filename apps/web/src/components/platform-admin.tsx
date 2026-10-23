@@ -1,9 +1,12 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { api, useResource } from '../lib/client';
+import { api, ApiError, useResource } from '../lib/client';
+import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import { LicenseHistory } from './license-history';
 import { Field, Loading, Notice } from './ui';
 
-type Terms = {
+type Terms = CommercialLicense & {
+  version: number;
   status: string;
   expires_at: string;
   grace_until: string | null;
@@ -28,13 +31,32 @@ const dateInput = (value?: string | null) => {
 function LicenseFields({ license, invite = false }: { license?: Terms; invite?: boolean }) {
   return (
     <>
+      <Field label="Nombre del plan">
+        <input name="planName" defaultValue={license?.plan_name ?? 'Personalizado'} maxLength={80} required />
+      </Field>
+      <Field label="Período contratado">
+        <select name="billingCycle" defaultValue={license?.billing_cycle ?? 'CUSTOM'}>
+          {Object.entries(billingCycles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </Field>
+      <Field label="Precio acordado por período (opcional)">
+        <input name="price" type="number" min={0} max={9999999.99} step="0.01"
+          defaultValue={license?.price_minor == null ? '' : (license.price_minor / 100).toFixed(2)} />
+      </Field>
+      <Field label="Moneda de la licencia">
+        <select name="currency" defaultValue={license?.currency ?? 'DOP'}>
+          <option value="DOP">Pesos dominicanos (DOP)</option>
+          <option value="USD">Dólares estadounidenses (USD)</option>
+        </select>
+      </Field>
+      <p className="help">Deja el precio vacío si aún no se ha acordado. El vencimiento se establece por separado al autorizar o renovar.</p>
       <Field label="Estado de licencia">
         <select name="status" defaultValue={license?.status ?? 'ACTIVE'}>
           {(invite
             ? ['ACTIVE', 'TRIAL']
             : ['ACTIVE', 'TRIAL', 'PAST_DUE', 'GRACE_PERIOD', 'SUSPENDED', 'CANCELLED', 'EXPIRED']
           ).map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>{licenseStates[s]}</option>
           ))}
         </select>
       </Field>
@@ -92,16 +114,23 @@ function LicenseFields({ license, invite = false }: { license?: Terms; invite?: 
     </>
   );
 }
-function terms(data: FormData) {
+function terms(data: FormData, license?: Terms) {
   return {
     status: String(data.get('status')),
     expiresAt: new Date(String(data.get('expiresAt'))).toISOString(),
     maxBranches: Number(data.get('maxBranches')),
     maxEmployees: Number(data.get('maxEmployees')),
+    commercial: {
+      planName: String(data.get('planName')).trim(),
+      billingCycle: String(data.get('billingCycle')),
+      priceMinor: String(data.get('price')).trim() === '' ? null : Math.round(Number(data.get('price')) * 100),
+      currency: String(data.get('currency')),
+    },
     modules: [
       'operations',
       ...(data.has('employees') ? ['employees'] : []),
       ...(data.has('billing') ? ['billing'] : []),
+      ...(license?.entitled_modules.filter((key) => !['operations', 'employees', 'billing'].includes(key)) ?? []),
     ],
   };
 }
@@ -114,6 +143,8 @@ export function PlatformAdmin() {
   const invites = useResource<Invite[]>('/platform/invitations');
   const [selected, setSelected] = useState<Company | null>(null),
     [creating, setCreating] = useState(false);
+  const [auditing, setAuditing] = useState<Company | null>(null),
+    [auditRevision, setAuditRevision] = useState(0);
   const [issued, setIssued] = useState<{ email: string; invitationCode: string } | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -141,7 +172,8 @@ export function PlatformAdmin() {
         await api('/platform/tenants/' + selected.id + '/license', {
           method: 'PATCH',
           body: {
-            ...terms(data),
+            ...terms(data, selected.license),
+            version: selected.license.version,
             graceUntil: data.get('graceUntil')
               ? new Date(String(data.get('graceUntil'))).toISOString()
               : null,
@@ -150,10 +182,15 @@ export function PlatformAdmin() {
         });
         setSelected(null);
         companies.refresh();
+        setAuditRevision((value) => value + 1);
         setSaved('Licencia actualizada y autorización auditada.');
       }
     } catch (e) {
       setError((e as Error).message);
+      if (e instanceof ApiError && e.code === 'STALE_VERSION') {
+        setSelected(null);
+        companies.refresh();
+      }
     } finally {
       setBusy(false);
     }
@@ -250,6 +287,7 @@ export function PlatformAdmin() {
           </form>
         </section>
       )}
+      {auditing && <LicenseHistory key={auditing.id + ':' + auditRevision} company={auditing} onClose={() => setAuditing(null)} />}
       <h2>Empresas registradas</h2>
       {companies.loading && <Loading />}
       {companies.data?.items.length === 0 && <p>No hay empresas en esta página.</p>}
@@ -258,13 +296,14 @@ export function PlatformAdmin() {
           <h3>{company.name}</h3>
           <p>
             {company.license.approved_at
-              ? company.license.status
+              ? licenseStates[company.license.status]
               : 'Pendiente de activación por LosYordis'}{' '}
             · Vence:{' '}
             {new Date(company.license.expires_at).toLocaleString('es-DO', {
               timeZone: 'America/Santo_Domingo',
             })}
           </p>
+          <p>{company.license.plan_name} · {billingCycles[company.license.billing_cycle]} · {licensePrice(company.license)}</p>
           <button
             className="button secondary"
             disabled={busy}
@@ -275,6 +314,9 @@ export function PlatformAdmin() {
             }}
           >
             Gestionar licencia de {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => setAuditing(company)}>
+            Ver historial de {company.name}
           </button>
         </section>
       ))}

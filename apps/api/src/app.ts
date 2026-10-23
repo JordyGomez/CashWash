@@ -7,6 +7,7 @@ import { schemaVersion, type Database, type Sql } from './database.js';
 import type { User, License, Context } from './context.js';
 import { registerBilling } from './billing.js';
 import { registerOnboarding } from './onboarding.js';
+import { registerLicensing } from './licensing.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, decryptSecret, hashPassword, newPassword, newToken, tokenHash, validTotpStep } from './security.js';
 import { HttpError, requireValue } from './errors.js';
@@ -81,7 +82,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     app.log.error({ code: fault.code }, 'Error interno');
     return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
   });
-  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.5.0', schemaVersion }; });
+  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.6.0', schemaVersion }; });
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
 
   registerOnboarding(app, db, options, currentUser, audit);
@@ -251,19 +252,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     const query = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).strict().parse(request.query);
     return sql.query('SELECT id,actor_id,action,resource_id,details,created_at FROM audit_events ORDER BY created_at DESC,id LIMIT $1', [query.limit]);
   }));
-  app.patch('/v1/platform/tenants/:id/license', async (request) => {
-    const user = await currentUser(request);
-    if (!user.platform_admin) throw new HttpError(403, 'PLATFORM_ADMIN_REQUIRED', 'Acceso exclusivo de administración de plataforma');
-    const tenantId = id.parse((request.params as { id: string }).id);
-    const body = z.object({ status: z.enum(['TRIAL','ACTIVE','PAST_DUE','GRACE_PERIOD','SUSPENDED','CANCELLED','EXPIRED']), expiresAt: z.iso.datetime(), graceUntil: z.iso.datetime().nullable().default(null), maxBranches: z.number().int().min(1).max(1000), maxEmployees: z.number().int().min(1).max(10000), modules: z.array(z.enum(Object.keys(moduleDefinitions) as [ModuleKey, ...ModuleKey[]])).max(18), reason: z.string().trim().min(10).max(500) }).strict().parse(request.body);
-    if (!body.modules.includes('operations')) throw new HttpError(400, 'ESSENTIAL_MODULE', 'La licencia debe incluir operaciones');
-    return db.tx(async (sql) => {
-      const before = requireValue((await sql.query('SELECT * FROM licenses FOR UPDATE'))[0]);
-      const row = (await sql.query('UPDATE licenses SET status=$1,expires_at=$2,grace_until=$3,max_branches=$4,max_employees=$5,entitled_modules=$6,approved_at=now(),approved_by=$7,updated_at=now() RETURNING *', [body.status, body.expiresAt, body.graceUntil, body.maxBranches, body.maxEmployees, JSON.stringify([...new Set(body.modules)]), user.id]))[0];
-      await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, { reason: body.reason, before, after: row });
-      return row;
-    }, tenantId);
-  });
+  registerLicensing(app, db, currentUser, audit);
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

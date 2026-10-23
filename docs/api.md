@@ -107,3 +107,11 @@ El reembolso no modifica el recibo y necesita turno abierto de la misma sucursal
 - `POST /v1/auth/founder/complete`: email, invitationCode, challenge, password, code TOTP. Consume la invitación y crea la cuenta y sesión transaccionalmente. En la web, el BFF devuelve solo authenticated y guarda la sesión en cookie HttpOnly.
 
 Las invitaciones de fundador se emiten por una herramienta privada del operador; no existe una API pública para emitirlas.
+
+## Licencias comerciales 0.6
+
+`POST /v1/platform/invitations` acepta además `license.commercial`: `{planName, billingCycle: MONTHLY|ANNUAL|CUSTOM, priceMinor: entero|null, currency: DOP|USD}`. Precio en centavos, de 0 a 999999999; NULL significa precio no registrado. Las invitaciones existentes sin commercial conservan validez.
+
+`PATCH /v1/platform/tenants/:id/license` exige `version` positiva además de estado, expiresAt, límites, modules y reason. graceUntil es nullable. commercial es opcional: omitirlo conserva el contrato. La versión se obtiene del listado administrativo; se incrementa tras guardar. Un conflicto responde 409 STALE_VERSION y requiere volver a consultar. La aprobación y la auditoría de before/after se guardan en la misma transacción.
+
+`GET /v1/platform/tenants/:id/license/history?limit=20&cursor=uuid` es exclusivo de superadmin. Devuelve `{items,hasMore,nextCursor}` con id, action, actor_id, actor_name, created_at y details de aprobación/cambio. Máximo 50 por página, orden descendente por fecha e ID; un cursor ajeno a esa empresa se rechaza. No concede acceso a órdenes, pagos ni identidad de otros negocios.

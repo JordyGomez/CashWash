@@ -44,3 +44,9 @@ Navegador 0.4: 3 pruebas aprobadas en la ejecución final, sin fallidas, omitida
 69 verificaciones aprobadas con PGlite y 69 con PostgreSQL 17: incluyen invitaciones con correo vinculado, caducidad, revocación y consumo concurrente; licencias aprobadas explícitamente; bloqueo de pruebas automáticas heredadas conservando datos y contratos; activación privada de fundadores con MFA y auditoría inmutable; cuotas independientes para cuentas e invitaciones válidas detrás del BFF.
 
 Cuatro pruebas de navegador aprobadas, incluido el flujo fundador → MFA → invitación con licencia → activación empresarial → suspensión → bloqueo efectivo en la API. Typecheck, build, smoke de persistencia/reintento y prueba del runtime integrado de Vercel con PostgreSQL efímero aprobados. Las pruebas no usan la base de producción ni crean cuentas comerciales allí.
+
+## Verificación 0.6
+
+77 verificaciones aprobadas con PGlite y 77 con PostgreSQL 17. Se añaden condiciones comerciales de invitación/licencia, importes y monedas inválidos, compatibilidad de invitaciones anteriores, preservación al omitir commercial, actualización concurrente con una sola aprobación, auditoría before/after, paginación con desempate por ID y rechazo de cursores de otra empresa. Upgrade 0.5→0.6 y reapertura conservan vigencia, aprobación, módulos y auditoría sin asignar precios ficticios.
+
+Typecheck, build, persistencia/reintento del servidor compilado y runtime integrado Vercel con PostgreSQL aprobados. Los cuatro recorridos de navegador quedan verificados; el flujo de fundador se amplía para registrar plan/precio, consultar Mi licencia y abrir condiciones anteriores del historial. Pruebas exclusivamente con datos efímeros.

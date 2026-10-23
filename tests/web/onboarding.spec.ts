@@ -50,6 +50,9 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     name = 'Empresa autorizada ' + randomUUID().slice(0, 8);
   await page.getByRole('button', { name: 'Invitar empresa con licencia', exact: true }).click();
   await page.getByLabel('Correo del propietario', { exact: true }).fill(email);
+  await page.getByLabel('Nombre del plan', { exact: true }).fill('Plan comercial de prueba');
+  await page.getByLabel('Período contratado', { exact: true }).selectOption('MONTHLY');
+  await page.getByLabel('Precio acordado por período (opcional)', { exact: true }).fill('1299.00');
   await page
     .getByLabel('Vencimiento de licencia', { exact: true })
     .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
@@ -80,6 +83,12 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     expect(session.license.status).toBe('ACTIVE');
     expect(session.license.approved).toBe(true);
     expect((await owner.request.get('/api/backend/platform/tenants')).status()).toBe(403);
+    await owner.getByRole('button', { name: 'Configuración', exact: true }).click();
+    await expect(owner.getByRole('heading', { name: 'Mi licencia', exact: true })).toBeVisible();
+    await expect(owner.getByText('Plan comercial de prueba', { exact: true })).toBeVisible();
+    await expect(owner.getByText('Mensual', { exact: true })).toBeVisible();
+    const contract = await (await owner.request.get('/api/backend/tenant')).json();
+    expect(contract.license.price_minor).toBe(129900);
     await page.reload();
     await page.getByRole('button', { name: 'Gestionar licencia de ' + name, exact: true }).click();
     await page.getByLabel('Estado de licencia', { exact: true }).selectOption('SUSPENDED');
@@ -90,6 +99,13 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     await expect(
       page.getByText('Licencia actualizada y autorización auditada.', { exact: true }),
     ).toBeVisible();
+    await page.getByRole('button', { name: 'Ver historial de ' + name, exact: true }).click();
+    const history = page.getByRole('region', { name: 'Historial de licencia de ' + name, exact: true });
+    await expect(history.getByRole('heading', { name: 'Condiciones actualizadas', exact: true })).toBeVisible();
+    await expect(history.getByText('Suspensión autorizada para verificar control de licencia', { exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: 'Licencia aprobada', exact: true })).toBeVisible();
+    await history.getByText('Ver condiciones anteriores', { exact: true }).click();
+    await expect(history.getByRole('group').getByText('Activa', { exact: true })).toBeVisible();
     const blocked = await owner.request.post('/api/backend/customers', {
       headers: { origin: 'http://127.0.0.1:3100' },
       data: { name: 'No debe crearse' },

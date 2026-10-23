@@ -7,6 +7,41 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { connectDatabase } from '../apps/api/src/database.js';
 
+test('actualiza 0.5 sin cambiar vigencia, aprobación, módulos ni auditoría de contratos existentes', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'cashwash-commercial-upgrade-'));
+  const tenant = randomUUID(), admin = randomUUID(), event = randomUUID();
+  try {
+    const legacy = new PGlite(folder);
+    await legacy.waitReady;
+    for (const file of ['001_platform.sql', '002_wash_operations.sql', '003_cash_payments.sql', '004_controlled_access.sql'])
+      await legacy.exec(await readFile('apps/api/migrations/' + file, 'utf8'));
+    await legacy.query('INSERT INTO schema_migrations(version) VALUES(2),(3),(4) ON CONFLICT DO NOTHING');
+    await legacy.query("INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin,mfa_secret) VALUES($1,$2,'fixture','Operador',true,'fixture')", [admin, randomUUID() + '@example.test']);
+    await legacy.query("INSERT INTO tenants(id,name) VALUES($1,'Contrato existente')", [tenant]);
+    await legacy.query("INSERT INTO licenses(tenant_id,status,expires_at,grace_until,approved_at,approved_by,max_branches,max_employees,entitled_modules) VALUES($1,'PAST_DUE','2027-01-01T00:00:00Z','2027-01-08T00:00:00Z','2026-01-01T00:00:00Z',$2,4,12,'[\"operations\",\"billing\"]')", [tenant, admin]);
+    const before = (await legacy.query<Record<string, unknown>>('SELECT * FROM licenses WHERE tenant_id=$1', [tenant])).rows[0]!;
+    await legacy.query("INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,details) VALUES($1,$2,$3,'license.updated',$2,$4)", [event, tenant, admin, JSON.stringify({ after: before, reason: 'Contrato anterior autorizado' })]);
+    await legacy.close();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const db = await connectDatabase({ dataDir: folder });
+      try {
+        const after = (await db.tx((sql) => sql.query('SELECT * FROM licenses'), tenant))[0]!;
+        for (const [key, value] of Object.entries(before)) assert.deepEqual(after[key], value, key);
+        assert.equal(after.plan_name, 'Personalizado');
+        assert.equal(after.billing_cycle, 'CUSTOM');
+        assert.equal(after.price_minor, null);
+        assert.equal(after.currency, 'DOP');
+        assert.equal(after.version, 1);
+        const events = await db.tx((sql) => sql.query('SELECT id,details FROM audit_events'), tenant);
+        assert.equal(events.length, 1);
+        assert.equal(events[0]!.id, event);
+        assert.equal((events[0]!.details as { reason: string }).reason, 'Contrato anterior autorizado');
+        assert.equal((await db.tx((sql) => sql.query('SELECT * FROM licenses'))).length, 0);
+      } finally { await db.close(); }
+    }
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
 test('actualiza una base 0.1 existente, preserva datos y roles personalizados, admite reinicio', async () => {
   const path = await mkdtemp(join(tmpdir(), 'cashwash-upgrade-'));
   const tenant = randomUUID(),
@@ -65,7 +100,7 @@ test('actualiza una base 0.1 existente, preserva datos y roles personalizados, a
               sql.query('SELECT version FROM schema_migrations ORDER BY version'),
             )
           ).map((v) => v.version),
-          [1, 2, 3, 4],
+          [1, 2, 3, 4, 5],
         );
         assert.equal((await db.tx((sql) => sql.query('SELECT * FROM wash_orders'))).length, 0);
       } finally {
