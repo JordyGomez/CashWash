@@ -79,16 +79,16 @@ export function OrdersHistory({ session, branchId }: { session: Session; branchI
             Prueba otra placa, estado o período, o limpia los filtros para consultar todas las visitas.
           </Empty> : <>
             <p className="help">Más recientes primero · {orders.data.items.length} orden(es) en esta página</p>
-            <div className="table-wrap" role="region" aria-label="Resultados del historial" tabIndex={0}>
+            <div className="table-wrap order-history-results" role="region" aria-label="Resultados del historial" tabIndex={0}>
               <table>
                 <caption className="sr-only">Órdenes de la sucursal seleccionada</caption>
                 <thead><tr><th scope="col">Orden / vehículo</th><th scope="col">Recibido</th><th scope="col">Estado</th><th scope="col">Responsable</th>{prices && <th scope="col">Importe de orden</th>}<th scope="col">Detalle</th></tr></thead>
                 <tbody>{orders.data.items.map((order) => <tr key={order.id}>
                   <td><strong>{order.plate ?? 'Sin placa'}</strong><small className="table-subtext">#{order.id.slice(0, 8).toUpperCase()} · {[order.make, order.model].filter(Boolean).join(' ') || categoryNames[order.category]}</small></td>
-                  <td>{new Date(order.created_at).toLocaleString('es-DO', { timeZone: session.tenant.timezone, dateStyle: 'short', timeStyle: 'short' })}</td>
-                  <td><span className={'badge state-' + order.state.toLowerCase()}>{stateNames[order.state]}</span></td>
-                  <td>{order.assigned_name ?? 'Sin asignar'}</td>
-                  {prices && <td>{order.total_minor === undefined ? '—' : money(order.total_minor)}</td>}
+                  <td data-label="Recibido">{new Date(order.created_at).toLocaleString('es-DO', { timeZone: session.tenant.timezone, dateStyle: 'short', timeStyle: 'short' })}</td>
+                  <td data-label="Estado"><span className={'badge state-' + order.state.toLowerCase()}>{stateNames[order.state]}</span></td>
+                  <td data-label="Responsable">{order.assigned_name ?? 'Sin asignar'}</td>
+                  {prices && <td data-label="Importe de orden">{order.total_minor === undefined ? '—' : money(order.total_minor)}</td>}
                   <td><button className="text-button" onClick={() => setSelected(order.id)}
                     aria-label={'Ver visita ' + order.id.slice(0, 8).toUpperCase() + ' de ' + (order.plate ?? 'vehículo sin placa')}>
                     Ver detalle<Icon name="arrow" size={15} />

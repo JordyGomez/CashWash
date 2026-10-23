@@ -1229,6 +1229,36 @@ select {
 @media (max-width: 600px) {
   .order-history-filters { grid-template-columns: minmax(0, 1fr); }
   .order-history-actions > button { flex: 1; }
+  .table-wrap.order-history-results table,
+  .order-history-results tbody { display: block; min-width: 0; }
+  .order-history-results thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .order-history-results tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 20px;
+    border-top: 1px solid var(--line);
+  }
+  .order-history-results tbody tr:first-child { border-top: 0; }
+  .order-history-results tbody td { border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+  .order-history-results td:first-child,
+  .order-history-results td:last-child { grid-column: 1 / -1; }
+  .order-history-results td:last-child { padding-top: 12px; border-top: 1px solid var(--line); }
+  .order-history-results td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
 }
 .table-wrap {
   max-width: 100%;
