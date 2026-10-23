@@ -16,7 +16,7 @@ WEB_ORIGIN es el origen exacto esperado en las escrituras del navegador; en loca
 4. En Operación, consultar las órdenes, asignar una persona, registrar etapas y marcar listo/entregado. El detalle muestra historial y conflictos de versión. La entrega no registra un pago.
 5. En Configuración, editar identidad/color, módulos, sucursales según licencia, etapas y roles. Desactivar empleados conserva su historial; la navegación respeta su activación y los permisos efectivos.
 
-El lavador solo ve sus órdenes asignadas, sin importes ni administración. El contexto propio se refresca cada 30 segundos y el tablero cada 15 segundos mientras la pestaña esté visible; también puede actualizarse manualmente. El servidor vuelve a comprobar permisos, módulos y licencia en cada operación. El tema es la única preferencia guardada en localStorage.
+El lavador solo ve sus órdenes asignadas, sin importes ni administración. El contexto propio se refresca cada 30 segundos y el tablero cada 15 segundos mientras la pestaña esté visible; también puede actualizarse manualmente. El servidor vuelve a comprobar permisos, módulos y licencia en cada operación. El tema y la pausa del mundo visual se guardan como preferencias opcionales en localStorage; no contienen datos de acceso.
 
 ## Alcance y límites
 
@@ -35,3 +35,11 @@ En 0.7, Historial permite consultar las visitas de la sucursal de trabajo, inclu
 En móvil, cada visita se presenta con sus datos y botón de detalle sin desplazamiento horizontal.
 
 En 0.8, el propietario configura Áreas de lavado desde el menú de su sucursal: crea, renombra, cambia capacidad y desactiva áreas libres. Recepción y detalle de orden ofrecen un selector con ocupación real. Una orden puede permanecer sin área; al entregar, cancelar o reasignar libera la plaza. No se desactiva un área ocupada ni se reduce por debajo del uso actual. Los datos se refrescan cada 15 segundos y la capacidad se verifica de nuevo al guardar.
+
+## Mundo CashWash · Isla Turquesa
+
+El menú ofrece una visita opcional a una isla 3D original de la marca, con recepción, túnel de lavado, vehículos, palmeras y Nilo, su mascota. Los controles permiten girar la vista, restablecerla, elegir día/noche y pausar. Los accesos a Recepción, Operación y Caja respetan los permisos y módulos de cada sesión. Operación sigue siendo la vista inicial.
+
+La miniatura es artística: sus vehículos y edificios no representan órdenes ni ocupación real de una sucursal. No realiza escrituras ni añade consultas a la API. Está construida con geometría CSS, sin modelos, texturas, bibliotecas 3D ni servicios externos. El panel completo se carga al abrirlo; al salir se desmonta. Sus animaciones se pausan al ocultar la pestaña o salir de pantalla, y la preferencia del dispositivo de movimiento reducido las desactiva por completo. La pausa manual se conserva al volver. Si el almacenamiento está bloqueado, la pausa sigue funcionando durante la visita.
+
+En el acceso de escritorio aparece una versión de la isla junto al formulario. En móvil el formulario conserva su acceso inmediato; la isla completa está disponible en Mundo CashWash después de iniciar sesión. No se añaden sonido, ventanas emergentes ni recorridos obligatorios.

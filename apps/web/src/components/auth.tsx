@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { branding } from '@cashwash/config/branding';
 import { api } from '../lib/client';
 import { Field, Icon, Notice } from './ui';
+import { WorldScene } from './world-scene';
 
 export function Auth({
   onLogin,
@@ -78,22 +79,7 @@ export function Auth({
           <p>
             De la primera recepción a la última entrega. Una forma más clara de llevar tu operación.
           </p>
-          <div className="flow-illustration" aria-hidden="true">
-            <span>
-              <Icon name="car" size={28} />
-              Recibir
-            </span>
-            <i />
-            <span>
-              <Icon name="services" size={28} />
-              Lavar
-            </span>
-            <i />
-            <span>
-              <Icon name="check" size={28} />
-              Entregar
-            </span>
-          </div>
+          <WorldScene welcome />
         </div>
         <p className="brand-credit">
           Desarrollado por <strong>{branding.developer}</strong>

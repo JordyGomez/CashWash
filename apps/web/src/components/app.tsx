@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import dynamic from 'next/dynamic';
+import type { WorldDestination } from './world';
 import { PlatformAdmin } from './platform-admin';
 import { branding } from '@cashwash/config/branding';
 import type { Permission } from '@cashwash/shared/modules';
@@ -16,6 +18,11 @@ import { Customers, Team } from './people';
 import { Settings } from './settings';
 import { Icon, Loading, Notice } from './ui';
 
+const CashWashWorld = dynamic(() => import('./world').then((module) => module.CashWashWorld), {
+  loading: () => <Loading text="Abriendo Isla Turquesa…" />,
+});
+const worldDestinations: WorldDestination[] = ['board', 'reception', 'cash'];
+
 type View =
   | 'cash'
   | 'board'
@@ -26,6 +33,7 @@ type View =
   | 'services'
   | 'team'
   | 'settings'
+  | 'world'
   | 'password';
 const navigation: {
   key: View;
@@ -233,7 +241,7 @@ function Workspace({
       )
     : [];
   useEffect(() => {
-    if (session && view !== 'password' && !nav.some((n) => n.key === view))
+    if (session && view !== 'password' && view !== 'world' && !nav.some((n) => n.key === view))
       setView(nav[0]?.key ?? 'password');
   }, [session, view, nav]);
   function go(next: View) {
@@ -305,6 +313,21 @@ function Workspace({
             </button>
           ))}
         </nav>
+        <button
+          type="button"
+          className={'world-entry' + (view === 'world' ? ' active' : '')}
+          aria-current={view === 'world' ? 'page' : undefined}
+          onClick={() => go('world')}
+        >
+          <span className="world-entry-symbol">
+            <Icon name="world" size={23} />
+          </span>
+          <span>
+            <strong>Mundo CashWash</strong>
+            <small>Explora Isla Turquesa</small>
+          </span>
+          <Icon name="arrow" size={14} />
+        </button>
         <div className="sidebar-bottom">
           <div className="sidebar-help">
             <Icon name="check" size={18} />
@@ -437,6 +460,12 @@ function Workspace({
             />
           )}
           {view === 'password' && <PasswordForm onChanged={onPasswordChanged} />}
+          {view === 'world' && (
+            <CashWashWorld
+              destinations={worldDestinations.filter((key) => nav.some((item) => item.key === key))}
+              onNavigate={go}
+            />
+          )}
         </main>
         <footer className="workspace-footer">
           <span>{session.tenant.name}</span>

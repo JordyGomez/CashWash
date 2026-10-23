@@ -143,6 +143,12 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await expect(worker.getByRole('button', { name: 'Configuración', exact: true })).toHaveCount(0);
   await expect(worker.getByRole('button', { name: 'Servicios', exact: true })).toHaveCount(0);
   await expect(worker.getByText(/RD\$/)).toHaveCount(0);
+  await worker.getByRole('button', { name: 'Abrir navegación', exact: true }).click();
+  await worker.getByRole('button', { name: /Mundo CashWash/ }).click();
+  await expect(worker.getByRole('img', { name: /Miniatura artística 3D/ })).toBeVisible();
+  await expect(worker.getByRole('button', { name: /Cada llegada, un comienzo/ })).toHaveCount(0);
+  await expect(worker.getByRole('button', { name: /Un cierre que se siente bien/ })).toHaveCount(0);
+  await worker.getByRole('button', { name: /Todo fluye, todo en orden/ }).click();
   expect(
     await worker.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
