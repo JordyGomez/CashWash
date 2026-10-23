@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.3.0:** aplicación web en español, blanca y turquesa, conectada a la plataforma y API operativa. Incluye registro, recepción, catálogo, tablero de lavado, empleados y configuración. Todavía no es un producto comercial terminado; caja, POS y emisión fiscal están pendientes.
+**Estado 0.4.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. La emisión fiscal, las terminales integradas y la preparación comercial siguen pendientes.
 
 ## Desarrollo
 
@@ -42,6 +42,9 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Tablero responsivo con conteos auténticos, detalle e historial; los lavadores solo ven sus órdenes y no sus importes.
 - Interfaz para clientes/vehículos, catálogo por categoría, recepción y asignación, equipo y contraseñas iniciales, identidad del negocio, módulos, etapas y roles.
 - Tema claro/oscuro, navegación según permisos y licencia, cambio obligatorio de contraseña y control administrativo limitado de licencias.
+- Cajas por sucursal, turnos, fondo inicial, pagos mixtos y cambio en efectivo; idempotencia y control de saldo.
+- Recibos internos inmutables, descuentos/abonos según permisos, reembolsos trazables y entradas/salidas de efectivo.
+- Cierre de caja con diferencias documentadas, historial y reportes por persona/medio/movimiento.
 
 Los módulos todavía no implementados no pueden activarse. Una orden y su importe operativo no constituyen factura, pago o comprobante fiscal. El tablero consulta la API cada 15 segundos mientras la pestaña está visible e indica la hora del snapshot; el contexto de permisos/módulos se refresca cada 30 segundos. Los permisos del servidor se verifican en cada petición; todavía no hay push en tiempo real. DGII, CardNET y AZUL devuelven un bloqueo explícito de configuración.
 
@@ -53,6 +56,7 @@ Los módulos todavía no implementados no pueden activarse. Una orden y su impor
 - [API y ejemplos](docs/api.md), [roles](docs/roles-permisos.md), [seguridad](docs/seguridad.md)
 - [Uso de la web y configuración](docs/web.md)
 - [Operación de lavado y límites actuales](docs/operaciones.md)
+- [Caja, cobros y recibos internos](docs/caja-cobros.md)
 - [Módulos](docs/modulos.md), [licencias](docs/licencias.md)
 - [DGII](docs/facturacion-dgii.md), [CardNET](docs/integracion-cardnet.md), [AZUL](docs/integracion-azul.md), [Bridge](docs/agente-local.md)
 - [Despliegue](docs/despliegue.md), [pruebas](docs/pruebas.md), [dependencias externas](docs/pendientes-externos.md)

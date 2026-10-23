@@ -10,6 +10,7 @@ import {
 } from 'react';
 const paths: Record<string, string> = {
   car: 'M5 17H3v-5l2-6h14l2 6v5h-2M5 17h14M5 12h14M7 17v3M17 17v3M6 8l-1 4M18 8l1 4M7 14h.01M17 14h.01',
+  cash: 'M3 6h18v14H3zM3 10h18M7 15h4M16 14v3M14.5 15.5h3M7 3h10',
   board: 'M3 4h7v16H3zM14 4h7v10h-7zM6 8h1M6 12h1M17 8h1',
   plus: 'M12 5v14M5 12h14',
   people:

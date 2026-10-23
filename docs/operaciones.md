@@ -1,6 +1,6 @@
 # Operación de lavado — web y API 0.3
 
-Flujo verificado: cliente opcional → vehículo → servicios de su sucursal/categoría → cotización del servidor → recepción → asignación opcional → trabajo → listo → entrega. La web implementa este flujo sobre la API real. No hay cobro ni emisión fiscal en esta versión. Entregar una orden no confirma que haya sido pagada.
+Flujo verificado: cliente opcional → vehículo → servicios de su sucursal/categoría → cotización del servidor → recepción → asignación opcional → trabajo → listo → entrega. La web implementa este flujo sobre la API real. Los cobros manuales se registran separadamente en Caja y cobros; la emisión fiscal está pendiente. Entregar una orden no confirma que haya sido pagada.
 
 ## Recepción y precios
 
@@ -18,7 +18,7 @@ El empleado asignado debe estar activo, pertenecer al negocio y tener alcance so
 
 Los lavadores y detalladores solo consultan/transicionan sus órdenes asignadas. No pueden crear, reasignar, cancelar o entregar, ni consultar importes. Otros roles reciben permisos operativos explícitos. La API no acepta precios o permisos enviados por el empleado.
 
-Los estados predeterminados son recibido, espera, asignado, exterior, interior, detailing, secado, inspección, listo, entregado y cancelado. Se pueden omitir etapas opcionales manteniendo el orden. Antes de listo debe haber una etapa de trabajo; entrega exige listo; cancelación exige motivo. Estados terminales no se reabren. Estado asignado requiere un empleado.
+Los estados predeterminados son recibido, espera, asignado, exterior, interior, detailing, secado, inspección, listo, entregado y cancelado. Se pueden omitir etapas opcionales manteniendo el orden. Antes de listo debe haber una etapa de trabajo; entrega exige listo; cancelación exige motivo y que los pagos netos hayan sido reembolsados. Estados terminales no se reabren. Estado asignado requiere un empleado.
 
 El dueño puede reducir el flujo visible, conservando recepción, trabajo, listo y estados terminales. No puede retirar estados utilizados por órdenes actuales. Los códigos y su orden siguen cerrados en esta versión: crear etiquetas/estados arbitrarios está pendiente.
 

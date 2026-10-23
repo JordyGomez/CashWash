@@ -173,7 +173,13 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
     const b = z.object({ state: z.enum(washStates), version: z.number().int().positive(), note: z.string().trim().max(1000).default('') }).strict().parse(request.body);
     const required = b.state === 'DELIVERED' ? 'orders.deliver' : b.state === 'CANCELLED' ? 'orders.cancel' : 'orders.transition';
     if (!c.permissions.includes(required)) throw new HttpError(403, 'FORBIDDEN', 'No tienes permiso para esta transición');
-    const before = await scopedOrder(sql, c, uuid.parse((request.params as { id: string }).id));
+    const orderId = uuid.parse((request.params as { id: string }).id);
+    await sql.query('SELECT id FROM wash_orders WHERE id=$1 FOR UPDATE', [orderId]);
+    const before = await scopedOrder(sql, c, orderId);
+    if (b.state === 'CANCELLED') {
+      const paid = (await sql.query("SELECT coalesce(sum(p.amount_minor),0)::text AS amount FROM payment_receipts p JOIN internal_sales s ON s.id=p.sale_id AND s.tenant_id=p.tenant_id LEFT JOIN payment_refunds r ON r.payment_id=p.id AND r.tenant_id=p.tenant_id WHERE s.order_id=$1 AND r.id IS NULL", [before.id]))[0]!;
+      if (Number(paid.amount) > 0) throw new HttpError(409, 'REFUND_REQUIRED', 'Registra el reembolso antes de cancelar una orden con pagos');
+    }
     if (before.version !== b.version) throw new HttpError(409, 'STALE_VERSION', 'La orden cambió; vuelve a cargarla');
     if (!canTransition(before.state, b.state, (await workflow(sql)).states)) throw new HttpError(409, 'INVALID_TRANSITION', 'Este cambio de estado no está permitido');
     if (b.state === 'ASSIGNED' && !before.assigned_user_id) throw new HttpError(409, 'ASSIGNEE_REQUIRED', 'Asigna un empleado primero');

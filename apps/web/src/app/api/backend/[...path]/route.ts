@@ -15,13 +15,23 @@ const read = new RegExp(
     objectId +
     ')?|roles|employees|modules|audit|customers|vehicles|services|operators|orders(/' +
     objectId +
-    '(/history)?)?|board|workflow)$',
+    '(/history)?)?|board|workflow|cash/(registers|sessions(/' +
+    objectId +
+    '(/movements)?)?)|billing/(orders(/' +
+    objectId +
+    ')?|payments(/' +
+    objectId +
+    ')?|reports))$',
   'i',
 );
 const post = new RegExp(
   '^(auth/register|auth/password|branches|roles|employees(/' +
     objectId +
-    '/reset-password)?|customers|vehicles|services|orders(/quote)?)$',
+    '/reset-password)?|customers|vehicles|services|orders(/quote)?|cash/(registers|sessions(/' +
+    objectId +
+    '/(movements|close))?)|billing/payments(/' +
+    objectId +
+    '/refund)?)$',
   'i',
 );
 const patch = new RegExp(

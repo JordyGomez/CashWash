@@ -5,6 +5,7 @@ import type { Permission } from '@cashwash/shared/modules';
 import { api, ApiError, can, moduleEnabled, useResource } from '../lib/client';
 import type { Branch, Me, Session } from '../lib/types';
 import { Auth, PasswordForm } from './auth';
+import { Cash } from './cash';
 import { Board } from './board';
 import { Catalog } from './catalog';
 import { Reception } from './reception';
@@ -12,7 +13,15 @@ import { Customers, Team } from './people';
 import { Settings } from './settings';
 import { Icon, Field, Loading, Notice } from './ui';
 
-type View = 'board' | 'reception' | 'customers' | 'services' | 'team' | 'settings' | 'password';
+type View =
+  | 'cash'
+  | 'board'
+  | 'reception'
+  | 'customers'
+  | 'services'
+  | 'team'
+  | 'settings'
+  | 'password';
 const navigation: {
   key: View;
   text: string;
@@ -31,6 +40,7 @@ const navigation: {
     permission: 'employees.read',
     module: 'employees',
   },
+  { key: 'cash', text: 'Caja y cobros', icon: 'cash', permission: 'billing.read' },
   { key: 'settings', text: 'Configuración', icon: 'settings', permission: 'tenant.write' },
 ];
 export function CashWashApp() {
@@ -402,6 +412,7 @@ function Workspace({
             />
           )}
           {view === 'services' && <Catalog key={branchId} session={session} branchId={branchId} />}
+          {view === 'cash' && <Cash key={branchId} session={session} branchId={branchId} />}
           {view === 'customers' && <Customers session={session} />}
           {view === 'team' && <Team key={branchId} session={session} branchId={branchId} />}
           {view === 'settings' && (
@@ -446,7 +457,11 @@ function PlatformLicense() {
             : null,
           maxBranches: Number(data.get('maxBranches')),
           maxEmployees: Number(data.get('maxEmployees')),
-          modules: ['operations', ...(data.get('employees') === 'on' ? ['employees'] : [])],
+          modules: [
+            'operations',
+            ...(data.get('employees') === 'on' ? ['employees'] : []),
+            ...(data.get('billing') === 'on' ? ['billing'] : []),
+          ],
           reason: data.get('reason'),
         },
       });
@@ -522,6 +537,10 @@ function PlatformLicense() {
           <label className="check-label">
             <input name="employees" type="checkbox" defaultChecked />
             Módulo de empleados contratado
+          </label>
+          <label className="check-label">
+            <input name="billing" type="checkbox" defaultChecked />
+            Módulo de caja y cobros contratado
           </label>
           <Field label="Motivo administrativo">
             <textarea name="reason" minLength={10} maxLength={500} required />

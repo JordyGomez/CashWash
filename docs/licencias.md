@@ -8,4 +8,4 @@ La API calcula la vigencia con fechas del servidor en cada petición, sin depend
 
 Solo superadmin autenticado con MFA modifica licencia por la ruta administrativa; exige razón y audita valores anteriores/posteriores y actor real. No equivale a una confirmación automática de pago de suscripción.
 
-Planes mensuales/anuales, cobro de suscripción a LosYordis, recordatorios, tarifas, descuentos y portal comercial están pendientes. Los pagos del cliente al negocio serán un dominio separado. La UI en vivo y SSE siguen pendientes; una sesión actual recibe el cambio en la siguiente petición.
+Planes mensuales/anuales, cobro de suscripción a LosYordis, recordatorios, tarifas, descuentos y portal comercial están pendientes. Los pagos del cliente al negocio se registran como un dominio separado mediante caja/cobros manuales; no pagan la suscripción del negocio. La prueba incluye operations, employees y billing. La migración 003 añade billing únicamente a licencias TRIAL, sin activarlo ni ampliar contratos pagados. Las actualizaciones comerciales deben incluir todos los módulos contratados. SSE sigue pendiente; una sesión actual recibe el cambio en la siguiente petición.

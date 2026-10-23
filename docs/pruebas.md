@@ -14,7 +14,7 @@ Las pruebas API usan inyección HTTP de Fastify sin sockets. test:startup ejecut
 
 Las suites operativas verifican recepción anónima, placa normalizada, búsqueda/paginación, categorías y sucursales, rechazo de importes falsificados, idempotencia concurrente, duplicados activos, precios inmutables, contacto histórico del vehículo, asignación, permisos del lavador sin importes, transiciones simultáneas, estados esenciales, cancelación con motivo, entrega y alcance de sucursal. La prueba de migración abre una base 0.1 con datos/rol personalizado y la actualiza dos veces sin pérdida de registros o concesiones automáticas al rol personalizado.
 
-No ejecutados porque sus funciones no existen: cobro concurrente, secuencias fiscales, pérdida de respuesta bancaria, DGII sin respuesta, Bridge desconectado, devolución, arqueo, exportaciones, notificaciones y modo offline. Deben añadirse junto al dominio correspondiente; no están deshabilitados ni se reportan como aprobados.
+No ejecutados porque sus funciones no existen: secuencias fiscales, pérdida de respuesta bancaria, DGII sin respuesta, Bridge desconectado, devoluciones bancarias integradas, exportaciones, notificaciones y modo offline. Deben añadirse junto al dominio correspondiente; no están deshabilitados ni se reportan como aprobados.
 
 CI está definido para push/pull_request; un push correcto no prueba que GitHub Actions haya finalizado. Revisar su ejecución por separado.
 
@@ -22,10 +22,19 @@ Validación 0.3 del 2026-10-22: 39 verificaciones aprobadas tanto en npm test co
 
 ## Navegador
 
-npm run test:web necesita el build de Next.js y Chromium. Usa el navegador del sistema si existe /usr/bin/chromium, un PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH explícito o el navegador instalado con npx playwright install chromium. CI instala Chromium con sus dependencias. Las dos pruebas end-to-end levantan Next.js en 3100 y una API PGlite temporal en 3101; se niegan a reutilizar servidores y eliminan la base al terminar.
+npm run test:web necesita el build de Next.js y Chromium. Usa el navegador del sistema si existe /usr/bin/chromium, un PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH explícito o el navegador instalado con npx playwright install chromium. CI instala Chromium con sus dependencias. Las tres pruebas end-to-end levantan Next.js en 3100 y una API PGlite temporal en 3101; se niegan a reutilizar servidores y eliminan la base al terminar.
 
-El recorrido real registra una empresa, crea tarifas y un empleado, recibe y asigna un vehículo, cambia estados desde el móvil del lavador tras su cambio de contraseña, entrega como propietario y comprueba persistencia de sesión, aislamiento, ausencia de importes del lavador y de tokens accesibles a JavaScript. También verifica activación de módulos, persistencia del tema, feedback ante fallo de red y cierre de sesión. La segunda prueba rechaza orígenes ajenos/ausentes, tipo de contenido incorrecto, cuerpos grandes, rutas no permitidas y consultas sin sesión. Las capturas muestran datos de prueba y se guardan en test-results, ignorado por Git.
+El recorrido real registra una empresa, crea tarifas y un empleado, recibe y asigna un vehículo, cambia estados desde el móvil del lavador tras su cambio de contraseña, entrega como propietario y comprueba persistencia de sesión, aislamiento, ausencia de importes del lavador y de tokens accesibles a JavaScript. También verifica activación de módulos, persistencia del tema, feedback ante fallo de red y cierre de sesión. La segunda prueba rechaza orígenes ajenos/ausentes, tipo de contenido incorrecto, cuerpos grandes, rutas no permitidas y consultas sin sesión. La tercera prueba habilita cobros, abre una caja, registra un pago mixto con descuento y cambio, reembolsa sin modificar el recibo original, registra un gasto menor, cierra con diferencia y consulta reportes; también comprueba la adaptación móvil. Las capturas muestran datos de prueba y se guardan en test-results, ignorado por Git.
 
 No equivalen a auditoría completa de accesibilidad, compatibilidad en todos los navegadores o carga. Los contratos fiscales/bancarios siguen sin implementarse ni probarse como si existieran.
 
 Resultado de navegador 0.3 del 2026-10-22: 2 pruebas aprobadas, ninguna fallida, omitida ni pendiente en la ejecución final. El arranque de desarrollo de ambos procesos también se verificó con página HTTP 200 y contexto sin sesión HTTP 401.
+
+
+## Validación 0.4
+
+55 verificaciones aprobadas con PGlite y 55 con PostgreSQL 17, sin fallidas/omitidas/pendientes en las ejecuciones finales del 2026-10-22. Incluyen concurrencia de aperturas, mismo pago repetido, sobrepagos con claves distintas, cierre frente a cobro, descuentos/abonos por rol, cero/cortesía sin dinero ficticio, referencias inválidas, reembolsos duplicados, bloqueo de cancelación con pagos, caja ajena/cerrada, RLS, inmutabilidad, módulo desactivado, suspensión y reportes derivados del libro real.
+
+El upgrade 0.1→0.4 y 0.3→0.4 se aplica dos veces sobre bases temporales persistentes. Conserva órdenes, precios históricos, permisos personalizados y contratación pagada; solo amplía billing en pruebas TRIAL y no lo activa. El smoke HTTP compilado guarda pago/cambio/caja, reinicia el proceso y repite la intención financiera sin generar otro recibo. Typecheck y build de ambas aplicaciones aprobados; npm audit --omit=dev reportó cero vulnerabilidades conocidas. Esto no equivale a auditoría independiente ni certificación fiscal/bancaria.
+
+Navegador 0.4: 3 pruebas aprobadas en la ejecución final, sin fallidas, omitidas o pendientes. Arranque de desarrollo comprobado con API 0.4.0/esquema 3, web HTTP 200 y rutas privadas HTTP 401.

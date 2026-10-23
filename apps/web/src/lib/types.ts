@@ -107,3 +107,123 @@ export type Quote = {
   currency: string;
   lines: { id: string; name: string; amount_minor: number }[];
 };
+
+export type CashRegister = {
+  id: string;
+  branch_id: string;
+  name: string;
+  open_session_id: string | null;
+  opened_by: string | null;
+};
+export type CashSession = {
+  id: string;
+  branch_id: string;
+  register_id: string;
+  opened_by: string;
+  opening_minor: number;
+  opened_by_name: string;
+  closed_by_name: string | null;
+  opened_at: string;
+  state: 'OPEN' | 'CLOSED';
+  version: number;
+  closed_by: string | null;
+  closed_at: string | null;
+  expected_minor: number;
+  counted_minor: number | null;
+  difference_minor: number | null;
+  closing_note: string | null;
+  byMethod: {
+    method: string;
+    collectedMinor: number;
+    refundedMinor: number;
+    adjustedMinor: number;
+  }[];
+};
+export type Tender = {
+  method: 'CASH' | 'TRANSFER' | 'INDEPENDENT_CARD';
+  amountMinor: number;
+  reference: string | null;
+  tenderedMinor: number | null;
+  changeMinor: number;
+};
+export type Receipt = {
+  id: string;
+  branch_id: string;
+  session_id: string;
+  amount_minor: number;
+  actor_name: string;
+  recorded_at: string;
+  refund_id: string | null;
+  refund: {
+    reason: string;
+    reference: string | null;
+    actorName: string;
+    recordedAt: string;
+  } | null;
+  tenders: Tender[];
+  sale: {
+    id: string;
+    order_id: string;
+    subtotal_minor: number;
+    discount_minor: number;
+    discount_reason: string;
+    total_minor: number;
+    currency: string;
+    snapshot: {
+      merchant: { name: string; legal_name: string | null; rnc: string | null };
+      branch: { name: string; address: string };
+      customer: { name: string | null; rnc: string | null } | null;
+      vehicle: { plate: string | null; make: string | null; model: string | null };
+      lines: { name: string; amount_minor: number; duration_minutes: number }[];
+    };
+  };
+};
+export type BillingOrder = {
+  id: string;
+  branch_id: string;
+  plate: string | null;
+  state: string;
+  total_minor: number;
+  paid_minor: number;
+  due_minor: number;
+};
+export type BillingAccount = {
+  order: { id: string; branch_id: string; state: string };
+  sale: Receipt['sale'] | null;
+  subtotalMinor: number;
+  discountMinor: number;
+  totalMinor: number;
+  paidMinor: number;
+  dueMinor: number;
+  refundedMinor: number;
+  paymentState: string;
+  lines: { name: string; duration_minutes: number; amount_minor: number }[];
+  receipts: {
+    id: string;
+    amount_minor: number;
+    actor_name: string;
+    recorded_at: string;
+    refund_id: string | null;
+  }[];
+};
+export type CashMovement = {
+  id: string;
+  kind: string;
+  method: string;
+  amount_minor: number;
+  note: string;
+  actor_name: string;
+  recorded_at: string;
+};
+export type CashReport = {
+  from: string;
+  until: string;
+  rows: {
+    actor_id: string;
+    actor_name: string;
+    method: string;
+    kind: string;
+    amount_minor: number;
+    entries: number;
+  }[];
+};

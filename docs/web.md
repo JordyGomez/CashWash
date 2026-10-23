@@ -1,4 +1,4 @@
-# Aplicación web 0.3
+# Aplicación web 0.4
 
 Interfaz española en blanco y turquesa, con tema oscuro opcional y adaptación a móvil. Todos los datos operativos provienen de la API: no hay semillas comerciales, gráficos de ingresos inventados ni accesos predeterminados.
 
@@ -24,4 +24,4 @@ La licencia restringida conserva consultas y bloquea escrituras. El superadmin, 
 
 Clientes/vehículos tienen búsqueda y paginación. Catálogo muestra hasta 50 servicios y recepción hasta 100, con indicación del límite; los selectores de contactos usan los primeros 100. El tablero muestra hasta 100 órdenes con aviso; la API ofrece el histórico paginado, cuya pantalla completa está pendiente. Editar/desactivar empleados y reasignar roles todavía no tiene contrato API. No hay recuperación automática de contraseña del propietario, invitaciones por correo, notificaciones push, arrastre de tarjetas ni uso offline.
 
-Caja, facturas, POS, integraciones fiscales/bancarias y módulos previstos continúan pendientes y no presentan acciones que simulen su funcionamiento. Revisar docs/seguridad.md antes de exponer públicamente.
+Caja y cobros permite abrir turnos, registrar pagos manuales mixtos y descuentos/abonos autorizados, imprimir recibos internos, devolver recibos y cerrar con arqueo. La preferencia billing se habilita en Configuración; una prueba gratuita lo incluye. Consulta docs/caja-cobros.md. Facturas fiscales, terminales integradas y demás módulos previstos continúan pendientes y no simulan autorizaciones. Revisar docs/seguridad.md antes de exponer públicamente.

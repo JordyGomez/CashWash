@@ -28,7 +28,11 @@ Cloud e Integrated POS compartirán datos y API. El cambio de modalidad será un
 | --- | --- | --- | --- |
 | Empresas, usuarios, sucursales y módulos | Sí | Sí | API e interfaz funcionales |
 | Clientes, catálogo, recepción y órdenes | Sí | Sí | API e interfaz operativas |
-| Caja y pagos manuales | Sí | Sí | Fase 4 |
+| Caja y pagos manuales | Sí | Sí | Web/API 0.4 con recibos internos |
 | DGII autorizado | Opcional | Opcional | No configurado |
 | Terminales y conciliación | No obligatorias | Sí | Fase 7, bloqueada por requisitos externos |
 | Bridge | No obligatorio | Requerido según proveedor | Diseño preliminar |
+
+## ADR 005: libro financiero interno
+
+La cuenta de una orden se fija con el primer recibo usando sus líneas históricas. Cobros y devoluciones son eventos append-only, cada uno vinculado a un turno de su sucursal. Los medios externos son anotaciones manuales, sin adaptadores bancarios. El cierre conserva un snapshot del efectivo esperado y contado; las referencias compuestas, índices únicos, bloqueos transaccionales y claves idempotentes protegen las invariantes. No se denomina factura fiscal a la cuenta ni a su recibo. Ver docs/caja-cobros.md.

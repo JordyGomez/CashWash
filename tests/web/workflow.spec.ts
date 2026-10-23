@@ -173,10 +173,14 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   expect(foreign.tenant.id).not.toBe(own.tenant.id);
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Control de empleados', exact: true }).click();
-  await expect(page.getByRole('checkbox', { name: 'Control de empleados', exact: true })).not.toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Control de empleados', exact: true }),
+  ).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Equipo', exact: true })).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Control de empleados', exact: true }).click();
-  await expect(page.getByRole('checkbox', { name: 'Control de empleados', exact: true })).toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Control de empleados', exact: true }),
+  ).toBeChecked();
   await expect(page.getByRole('button', { name: 'Equipo', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Usar tema oscuro', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -243,4 +247,120 @@ test('BFF rechaza CSRF, rutas arbitrarias, cuerpos excesivos y acceso sin sesió
   ).toBe(400);
   expect((await request.get('/api/backend/auth/login')).status()).toBe(404);
   expect((await request.get('/api/backend/unknown')).status()).toBe(404);
+});
+
+test('caja real: apertura, cobro mixto, descuento, reembolso y cierre con diferencia', async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await register(page, 'Car wash · Caja de pruebas');
+  await page.getByRole('button', { name: 'Servicios', exact: true }).click();
+  await page.getByRole('button', { name: 'Nuevo servicio', exact: true }).click();
+  await page.getByLabel('Nombre del servicio', { exact: true }).fill('Lavado para prueba de caja');
+  await page.getByLabel('Precio para Sedán', { exact: true }).fill('350.00');
+  await page.getByRole('button', { name: 'Guardar servicio', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Lavado para prueba de caja', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Recepción', exact: true }).click();
+  await page.getByLabel('Placa', { exact: true }).fill('Z987654');
+  await page.getByRole('checkbox', { name: /Lavado para prueba de caja/ }).check();
+  await page.getByRole('button', { name: 'Recibir vehículo', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Caja y cobros', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Caja y cobros', exact: true })).toBeChecked();
+  await page.getByRole('button', { name: 'Caja y cobros', exact: true }).click();
+  await page.getByRole('button', { name: 'Crear caja', exact: true }).click();
+  await page.getByLabel('Nombre de la caja', { exact: true }).fill('Caja de prueba');
+  await page.getByRole('button', { name: 'Guardar caja', exact: true }).click();
+  await expect(page.getByLabel('Caja de trabajo', { exact: true })).toContainText('Caja de prueba');
+  await page.getByRole('button', { name: 'Abrir turno', exact: true }).click();
+  await page.getByLabel('Fondo inicial en RD$', { exact: true }).fill('100.00');
+  await page.getByRole('button', { name: 'Confirmar apertura', exact: true }).click();
+  await expect(page.getByTestId('cash-expected')).toHaveText('RD$100.00');
+  await page.getByRole('button', { name: 'Abrir cuenta Z987654', exact: true }).click();
+  await page.getByText('Aplicar descuento autorizado', { exact: true }).click();
+  await page.getByLabel('Descuento en RD$', { exact: true }).fill('50.00');
+  await page
+    .getByLabel('Motivo del descuento', { exact: true })
+    .fill('Descuento de prueba autorizado');
+  await page.getByLabel('Importe aplicado 1 en RD$', { exact: true }).fill('100.00');
+  await page.getByLabel('Efectivo recibido 1 en RD$ (opcional)', { exact: true }).fill('200.00');
+  await page.getByRole('button', { name: 'Añadir medio de pago', exact: true }).click();
+  await page.getByLabel('Medio de pago 2', { exact: true }).selectOption('TRANSFER');
+  await page.getByLabel('Importe aplicado 2 en RD$', { exact: true }).fill('200.00');
+  await page.getByLabel('Referencia del pago 2', { exact: true }).fill('transferencia-efímera-e2e');
+  const recorded = page.waitForResponse(
+    (r) => r.url().endsWith('/api/backend/billing/payments') && r.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Registrar pago recibido', exact: true }).click();
+  const response = await recorded;
+  expect(response.status()).toBe(201);
+  const payment = await response.json();
+  expect(payment.amount_minor).toBe(30000);
+  expect(payment.fiscal).toBe(false);
+  expect(payment.recording).toBe('MANUAL');
+  await expect(
+    page.getByRole('heading', { name: 'RECIBO INTERNO · NO FISCAL', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Recibido RD$200.00 · Cambio RD$100.00', { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath('recibo-interno.png'), fullPage: true });
+  await page.screenshot({ path: '/tmp/cashwash-recibo.png', fullPage: true });
+  await page.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await expect(page.getByTestId('cash-expected')).toHaveText('RD$200.00');
+  await page.getByRole('button', { name: 'Entrada o salida', exact: true }).click();
+  await page.getByLabel('Importe en RD$', { exact: true }).fill('30.00');
+  await page.getByLabel('Motivo del movimiento', { exact: true }).fill('Gasto menor de prueba');
+  await page.getByRole('button', { name: 'Registrar movimiento', exact: true }).click();
+  await expect(page.getByTestId('cash-expected')).toHaveText('RD$170.00');
+  await page.getByRole('button', { name: 'Recibos', exact: true }).click();
+  await page
+    .getByRole('button', { name: '#' + payment.id.slice(0, 8).toUpperCase(), exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Registrar reembolso', exact: true }).click();
+  await page
+    .getByLabel('Motivo del reembolso', { exact: true })
+    .fill('Devolución completa de prueba');
+  await page
+    .getByLabel('Referencia de devolución externa', { exact: true })
+    .fill('devolución-efímera-e2e');
+  await page.getByRole('button', { name: 'Confirmar dinero devuelto', exact: true }).click();
+  await expect(
+    page.getByText('Reembolso registrado. El recibo original se conserva.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.receipt-refunded')).toContainText('REEMBOLSADO');
+  await page.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await expect(page.getByTestId('cash-expected')).toHaveText('RD$70.00');
+  await expect(page.getByRole('cell', { name: 'Reembolsado', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar turno', exact: true }).click();
+  await page.getByLabel('Efectivo contado en RD$', { exact: true }).fill('60.00');
+  await expect(page.getByText('Diferencia del arqueo: RD$-10.00', { exact: true })).toBeVisible();
+  await page
+    .getByLabel('Motivo de diferencia / observaciones', { exact: true })
+    .fill('Diferencia documentada de prueba');
+  await page.getByRole('button', { name: 'Confirmar cierre de turno', exact: true }).click();
+  await expect(page.getByText('Diferencia documentada de prueba', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Esta caja no tiene un turno abierto', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reportes', exact: true }).click();
+  await page.getByRole('button', { name: 'Consultar reporte', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'Salida de efectivo', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: '/tmp/cashwash-caja-mobile.png', fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.reload();
+  const persisted = await (
+    await page.request.get('/api/backend/billing/payments/' + payment.id)
+  ).json();
+  expect(persisted.refund_id).not.toBeNull();
+  expect(persisted.sale.total_minor).toBe(30000);
+  expect(errors).toEqual([]);
 });

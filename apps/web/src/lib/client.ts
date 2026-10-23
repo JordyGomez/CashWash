@@ -50,6 +50,7 @@ export function useResource<T>(path: string | null, pollMs = 0) {
     if (!path) {
       setData(undefined);
       setError('');
+      setLoading(false);
       return;
     }
     const controller = new AbortController();
@@ -116,14 +117,14 @@ export const roleNames: Record<string, string> = {
   DETAILER: 'Detallador',
   SUPERVISOR: 'Supervisor',
 };
-export function minorAmount(value: FormDataEntryValue | null): number {
+export function minorAmount(value: FormDataEntryValue | null, maximum = 100000000): number {
   const text = String(value ?? '')
     .trim()
     .replace(',', '.');
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text))
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(text))
     throw new Error('Introduce un importe válido con hasta dos decimales');
   const [whole, decimal = ''] = text.split('.');
   const result = Number(whole) * 100 + Number(decimal.padEnd(2, '0'));
-  if (result > 100000000) throw new Error('El importe máximo por servicio es RD$1,000,000.00');
+  if (result > maximum) throw new Error('El importe máximo es ' + money(maximum));
   return result;
 }

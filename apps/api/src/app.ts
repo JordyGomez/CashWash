@@ -5,6 +5,7 @@ import { z, ZodError } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { schemaVersion, type Database, type Sql } from './database.js';
 import type { User, License, Context } from './context.js';
+import { registerBilling } from './billing.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, decryptSecret, hashPassword, newPassword, newToken, tokenHash, validTotpStep } from './security.js';
 import { HttpError, requireValue } from './errors.js';
@@ -79,7 +80,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     app.log.error({ code: fault.code }, 'Error interno');
     return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
   });
-  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.3.0', schemaVersion }; });
+  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.4.0', schemaVersion }; });
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
 
   app.post('/v1/auth/register', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (request, reply) => {
@@ -94,7 +95,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
         await sql.query('INSERT INTO roles(id,tenant_id,name,permissions,system_role) VALUES ($1,$2,$3,$4,true)', [roles[name], tenantId, name, JSON.stringify(grants)]);
       }
       await sql.query('INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name) VALUES ($1,$2,$3,$4,$5,$6)', [userId, body.email, encoded, tenantId, roles.OWNER, body.ownerName]);
-      await sql.query("INSERT INTO licenses(tenant_id,status,expires_at) VALUES ($1,'TRIAL',now()+interval '14 days')", [tenantId]);
+      await sql.query("INSERT INTO licenses(tenant_id,status,expires_at,entitled_modules) VALUES ($1,'TRIAL',now()+interval '14 days','[\"operations\",\"employees\",\"billing\"]')", [tenantId]);
       for (const key of Object.keys(moduleDefinitions)) await sql.query('INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES ($1,$2,$3)', [tenantId, key, key === 'operations' || key === 'employees']);
       await audit(sql, { id: userId, tenant_id: tenantId }, 'tenant.registered', tenantId);
       return { tenantId, userId, branchId };
@@ -249,6 +250,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     const active = new Set<ModuleKey>(rows.filter((r) => r.enabled).map((r) => r.module_key));
     if (enabled && definition.dependencies.some((d) => !active.has(d))) throw new HttpError(409, 'MODULE_DEPENDENCY', 'Activa primero los módulos requeridos');
     if (!enabled && Object.entries(moduleDefinitions).some(([k, d]) => active.has(k as ModuleKey) && (d.dependencies as readonly string[]).includes(key))) throw new HttpError(409, 'MODULE_IN_USE', 'Otro módulo activo depende de esta función');
+    if (key === 'billing' && !enabled && (await sql.query("SELECT id FROM cash_sessions WHERE state='OPEN' LIMIT 1")).length) throw new HttpError(409, 'MODULE_IN_USE', 'Cierra los turnos de caja antes de desactivar cobros');
     await sql.query('UPDATE tenant_modules SET enabled=$1 WHERE module_key=$2', [enabled, key]);
     await audit(sql, c.user, 'module.updated', null, { key, before: active.has(key), enabled });
     return { key, enabled };
@@ -277,5 +279,6 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     throw new HttpError(409, 'INTEGRATION_NOT_CONFIGURED', 'Requiere implementación, afiliación, credenciales y validación oficial; no se procesó ninguna operación');
   });
   registerOperations(app, tenantAction, audit);
+  registerBilling(app, tenantAction, audit);
   return app;
 }

@@ -1,9 +1,13 @@
 {
   "name": "cashwash",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/web", "packages/shared", "packages/config"],
+  "workspaces": [
+    "apps/web",
+    "packages/shared",
+    "packages/config"
+  ],
   "engines": {
     "node": ">=24 <25"
   },

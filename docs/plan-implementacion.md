@@ -22,12 +22,20 @@ El BFF conserva el token en cookie HttpOnly, valida Origin en escrituras, limita
 
 No hay datos comerciales de muestra ni indicadores ficticios. Las pruebas de navegador usan cuentas temporales y recorren recepción → asignación → trabajo → listo → entrega, incluido acceso móvil de lavador y aislamiento de otra empresa. Caja, pagos, fiscal, recuperación completa de acceso y demás pendientes permanecen abiertos.
 
+## Entrega 0.4.0
+
+Base funcional de fase 4: cajas/turnos por sucursal, fondo inicial, registro manual de efectivo/transferencia/tarjeta independiente, pagos mixtos, cambio, descuentos y abonos por permiso, recibos internos con snapshot inmutable, reembolso completo por evento separado, movimientos adicionales, arqueo/cierre versionado y reportes del libro por persona/medio/tipo. Interfaz conectada e impresión desde navegador.
+
+Una transacción conserva cuenta, recibo, ledger y auditoría; intención idempotente, bloqueo de saldo/turno, aislamiento y permisos mínimos evitan duplicados, sobrepagos y movimientos después del cierre. Cancelar una orden con pagos exige registrar primero su reembolso. Migración 003 preserva órdenes, roles personalizados y contratación pagada. billing es opcional y conserva las consultas históricas al desactivarse.
+
+Fase 4 no se declara completa: faltan productos, impuestos/fiscal, políticas de descuentos configurables, reembolsos parciales, notas de crédito, crédito comercial, propinas, conciliación externa, exportaciones y reportes contables. Tarjeta/transferencia se registran como operaciones manuales realizadas fuera del sistema; no hay autorización ni consulta bancaria.
+
 ## Próximos incrementos
 
 1. Obtener documentación oficial legible de DGII/CardNET y completar investigación con evidencia; revisar arquitectura y modelo con ambos responsables. AZUL ya ofrece información comercial accesible, pero no se obtuvo contrato de integración.
 2. Completar invitaciones, recuperación segura, MFA enrollment/recovery, revisión de identidad global y protección distribuida del acceso. Ampliar la interfaz sobre los contratos existentes y validar accesibilidad con usuarios.
 3. Fase 3 restante: bahías y equipos configurables, precios/paquetes avanzados, consulta web del histórico completo y outbox/eventos por tenant. Los contratos base de clientes, catálogo y órdenes ya están implementados.
-4. Fase 4: caja, líneas históricas, pagos manuales, idempotencia financiera, recibos internos, descuentos autorizados, arqueo y reportes.
+4. Fase 4 restante: productos y precios avanzados, políticas de descuento configurables, reembolsos parciales, crédito comercial, propinas y exportaciones/reportes contables. Caja, cobros manuales, recibos y arqueo ya están implementados.
 5. Fase 5: inventario operativo/comercial, bebidas, membresías, reservas, inspecciones y comisiones, cada uno con dependencias, datos y pruebas reales.
 6. Fase 6: motor fiscal tras validar documentación oficial, secuencias, XML, firma, proveedores, certificación y contingencias.
 7. Fase 7: intenciones de pago, adaptadores autorizados CardNET/AZUL, Bridge, reversos y conciliación.

@@ -13,3 +13,8 @@ GRANT SELECT, INSERT ON audit_events TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM cashwash_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON customers, vehicles, services, service_prices, wash_workflows, wash_orders TO cashwash_runtime;
 GRANT SELECT, INSERT ON wash_order_lines, wash_order_history TO cashwash_runtime;
+
+GRANT SELECT, INSERT ON cash_registers, internal_sales, payment_receipts, payment_refunds, cash_movements TO cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON cash_sessions TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON cash_registers, internal_sales, payment_receipts, payment_refunds, cash_movements FROM cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON cash_sessions FROM cashwash_runtime;

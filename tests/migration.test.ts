@@ -9,26 +9,216 @@ import { connectDatabase } from '../apps/api/src/database.js';
 
 test('actualiza una base 0.1 existente, preserva datos y roles personalizados, admite reinicio', async () => {
   const path = await mkdtemp(join(tmpdir(), 'cashwash-upgrade-'));
-  const tenant = randomUUID(), role = randomUUID(), custom = randomUUID();
+  const tenant = randomUUID(),
+    role = randomUUID(),
+    custom = randomUUID();
   try {
-    const legacy = new PGlite(path); await legacy.waitReady;
+    const legacy = new PGlite(path);
+    await legacy.waitReady;
     await legacy.exec(await readFile('apps/api/migrations/001_platform.sql', 'utf8'));
-    await legacy.query('INSERT INTO tenants(id,name) VALUES ($1,$2)', [tenant, 'Negocio existente']);
-    await legacy.query('INSERT INTO roles(id,tenant_id,name,permissions,system_role) VALUES ($1,$2,$3,$4,true)', [role, tenant, 'OWNER', '["tenant.read"]']);
-    await legacy.query('INSERT INTO roles(id,tenant_id,name,permissions) VALUES ($1,$2,$3,$4)', [custom, tenant, 'Rol personalizado', '["tenant.read"]']);
-    await legacy.query('INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(), 'legacy@example.test', 'unused-test-hash', tenant, role, 'Propietario existente']);
+    await legacy.query('INSERT INTO tenants(id,name) VALUES ($1,$2)', [
+      tenant,
+      'Negocio existente',
+    ]);
+    await legacy.query(
+      'INSERT INTO roles(id,tenant_id,name,permissions,system_role) VALUES ($1,$2,$3,$4,true)',
+      [role, tenant, 'OWNER', '["tenant.read"]'],
+    );
+    await legacy.query('INSERT INTO roles(id,tenant_id,name,permissions) VALUES ($1,$2,$3,$4)', [
+      custom,
+      tenant,
+      'Rol personalizado',
+      '["tenant.read"]',
+    ]);
+    await legacy.query(
+      'INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name) VALUES ($1,$2,$3,$4,$5,$6)',
+      [
+        randomUUID(),
+        'legacy@example.test',
+        'unused-test-hash',
+        tenant,
+        role,
+        'Propietario existente',
+      ],
+    );
     await legacy.close();
     for (let attempt = 0; attempt < 2; attempt++) {
       const db = await connectDatabase({ dataDir: path });
       try {
-        assert.equal((await db.tx((sql) => sql.query('SELECT * FROM tenants'), tenant))[0]!.name, 'Negocio existente');
-        const rows = await db.tx((sql) => sql.query<{ id: string; permissions: string[] }>('SELECT id,permissions FROM roles'), tenant);
+        assert.equal(
+          (await db.tx((sql) => sql.query('SELECT * FROM tenants'), tenant))[0]!.name,
+          'Negocio existente',
+        );
+        const rows = await db.tx(
+          (sql) =>
+            sql.query<{ id: string; permissions: string[] }>('SELECT id,permissions FROM roles'),
+          tenant,
+        );
         const grants = rows.find((r) => r.id === role)!.permissions;
-        assert.ok(grants.includes('orders.create')); assert.equal(new Set(grants).size, grants.length);
+        assert.ok(grants.includes('orders.create'));
+        assert.ok(grants.includes('billing.collect'));
+        assert.equal(new Set(grants).size, grants.length);
         assert.deepEqual(rows.find((r) => r.id === custom)!.permissions, ['tenant.read']);
-        assert.deepEqual((await db.tx((sql) => sql.query('SELECT version FROM schema_migrations ORDER BY version'))).map((v) => v.version), [1, 2]);
+        assert.deepEqual(
+          (
+            await db.tx((sql) =>
+              sql.query('SELECT version FROM schema_migrations ORDER BY version'),
+            )
+          ).map((v) => v.version),
+          [1, 2, 3],
+        );
         assert.equal((await db.tx((sql) => sql.query('SELECT * FROM wash_orders'))).length, 0);
-      } finally { await db.close(); }
+      } finally {
+        await db.close();
+      }
     }
-  } finally { await rm(path, { recursive: true, force: true }); }
+  } finally {
+    await rm(path, { recursive: true, force: true });
+  }
+});
+
+test('actualiza 0.3 sin alterar órdenes, roles personalizados ni contratación pagada', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'cashwash-financial-upgrade-'));
+  const tenant = randomUUID(),
+    paidTenant = randomUUID(),
+    owner = randomUUID(),
+    custom = randomUUID(),
+    branch = randomUUID(),
+    vehicle = randomUUID(),
+    service = randomUUID(),
+    order = randomUUID();
+  try {
+    const legacy = new PGlite(folder);
+    await legacy.waitReady;
+    await legacy.exec(await readFile('apps/api/migrations/001_platform.sql', 'utf8'));
+    await legacy.exec(await readFile('apps/api/migrations/002_wash_operations.sql', 'utf8'));
+    await legacy.query('INSERT INTO schema_migrations(version) VALUES (2)');
+    for (const company of [tenant, paidTenant]) {
+      await legacy.query('INSERT INTO tenants(id,name) VALUES ($1,$2)', [
+        company,
+        'Negocio anterior',
+      ]);
+      const role = company === tenant ? owner : randomUUID();
+      await legacy.query(
+        'INSERT INTO roles(id,tenant_id,name,permissions,system_role) VALUES ($1,$2,$3,$4,true)',
+        [role, company, 'OWNER', '["tenant.read","orders.read"]'],
+      );
+      await legacy.query(
+        'INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name) VALUES ($1,$2,$3,$4,$5,$6)',
+        [
+          randomUUID(),
+          randomUUID() + '@example.test',
+          'unused-test-hash',
+          company,
+          role,
+          'Dueño existente',
+        ],
+      );
+      await legacy.query(
+        "INSERT INTO licenses(tenant_id,status,expires_at) VALUES ($1,$2,now()+interval '10 days')",
+        [company, company === tenant ? 'TRIAL' : 'ACTIVE'],
+      );
+      await legacy.query(
+        "INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES ($1,'billing',false)",
+        [company],
+      );
+    }
+    await legacy.query('INSERT INTO roles(id,tenant_id,name,permissions) VALUES ($1,$2,$3,$4)', [
+      custom,
+      tenant,
+      'Personalizado anterior',
+      '["orders.read"]',
+    ]);
+    await legacy.query('INSERT INTO branches(id,tenant_id,name) VALUES ($1,$2,$3)', [
+      branch,
+      tenant,
+      'Sucursal anterior',
+    ]);
+    await legacy.query("INSERT INTO vehicles(id,tenant_id,category) VALUES ($1,$2,'SEDAN')", [
+      vehicle,
+      tenant,
+    ]);
+    await legacy.query(
+      'INSERT INTO services(id,tenant_id,branch_id,name,duration_minutes) VALUES ($1,$2,$3,$4,20)',
+      [service, tenant, branch, 'Servicio anterior'],
+    );
+    await legacy.query(
+      "INSERT INTO wash_orders(id,tenant_id,branch_id,vehicle_id,state,total_minor,version,idempotency_key,request_hash) VALUES ($1,$2,$3,$4,'RECEIVED',35000,7,$5,'legacy')",
+      [order, tenant, branch, vehicle, randomUUID()],
+    );
+    await legacy.query(
+      'INSERT INTO wash_order_lines(id,tenant_id,order_id,service_id,name,duration_minutes,amount_minor) VALUES ($1,$2,$3,$4,$5,20,35000)',
+      [randomUUID(), tenant, order, service, 'Precio histórico anterior'],
+    );
+    await legacy.close();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const db = await connectDatabase({ dataDir: folder });
+      try {
+        const existing = (
+          await db.tx(
+            (sql) => sql.query('SELECT version,total_minor FROM wash_orders WHERE id=$1', [order]),
+            tenant,
+          )
+        )[0]!;
+        assert.equal(existing.version, 7);
+        assert.equal(existing.total_minor, 35000);
+        assert.equal(
+          (
+            await db.tx(
+              (sql) => sql.query('SELECT name FROM wash_order_lines WHERE order_id=$1', [order]),
+              tenant,
+            )
+          )[0]!.name,
+          'Precio histórico anterior',
+        );
+        assert.deepEqual(
+          (
+            await db.tx(
+              (sql) => sql.query('SELECT permissions FROM roles WHERE id=$1', [custom]),
+              tenant,
+            )
+          )[0]!.permissions,
+          ['orders.read'],
+        );
+        assert.ok(
+          (
+            (
+              await db.tx(
+                (sql) => sql.query('SELECT permissions FROM roles WHERE id=$1', [owner]),
+                tenant,
+              )
+            )[0]!.permissions as string[]
+          ).includes('billing.collect'),
+        );
+        assert.ok(
+          (
+            (await db.tx((sql) => sql.query('SELECT entitled_modules FROM licenses'), tenant))[0]!
+              .entitled_modules as string[]
+          ).includes('billing'),
+        );
+        assert.deepEqual(
+          (await db.tx((sql) => sql.query('SELECT entitled_modules FROM licenses'), paidTenant))[0]!
+            .entitled_modules,
+          ['operations', 'employees'],
+        );
+        assert.equal(
+          (
+            await db.tx(
+              (sql) => sql.query("SELECT enabled FROM tenant_modules WHERE module_key='billing'"),
+              tenant,
+            )
+          )[0]!.enabled,
+          false,
+        );
+        assert.equal(
+          (await db.tx((sql) => sql.query('SELECT * FROM payment_receipts'), tenant)).length,
+          0,
+        );
+      } finally {
+        await db.close();
+      }
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });

@@ -9,7 +9,7 @@ import { Field, Icon, Loading, Notice, SectionHeading } from './ui';
 const moduleNames: Record<string, string> = {
   operations: 'Operación del car wash',
   employees: 'Control de empleados',
-  billing: 'Facturación y caja',
+  billing: 'Caja y cobros',
   inventory: 'Inventario',
   beverages: 'Venta de bebidas',
   memberships: 'Membresías',
@@ -48,6 +48,16 @@ const permissionNames: Record<Permission, string> = {
   'orders.deliver': 'Registrar entrega',
   'orders.prices': 'Ver importes de órdenes',
   'workflow.write': 'Configurar etapas del negocio',
+  'billing.read': 'Consultar cobros y recibos',
+  'billing.collect': 'Registrar cobros manuales',
+  'billing.partial': 'Autorizar pagos parciales',
+  'billing.discount': 'Autorizar descuentos',
+  'billing.refund': 'Registrar reembolsos',
+  'billing.reports': 'Consultar reportes de caja',
+  'cash.manage': 'Crear cajas y operar turnos del equipo',
+  'cash.open': 'Abrir turno de caja',
+  'cash.close': 'Cerrar turno de caja',
+  'cash.adjust': 'Registrar entradas y salidas de efectivo',
 };
 type SettingsData = {
   tenant: Session['tenant'] & { legal_name: string | null; rnc: string | null; version: number };
@@ -186,7 +196,9 @@ export function Settings({
                           ? 'Núcleo esencial del negocio'
                           : !m.entitled
                             ? 'No incluido en la licencia'
-                            : 'Gestiona accesos individuales y asignaciones'}
+                            : m.key === 'billing'
+                              ? 'Cobros manuales, recibos internos y arqueo'
+                              : 'Gestiona accesos individuales y asignaciones'}
                       </small>
                     </div>
                     {m.essential ? (

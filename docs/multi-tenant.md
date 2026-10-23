@@ -17,3 +17,5 @@ Las pruebas intentan lectura, UPDATE e INSERT cruzados, roles ajenos, parámetro
 En 0.2 se extiende FORCE RLS a clientes, vehículos, servicios, tarifas, flujo, órdenes, líneas e historial. Las referencias compuestas controlan empresa en cliente/vehículo/sucursal/servicio/empleado. Asignaciones y catálogo verifican además la sucursal; el trabajador solo ve órdenes asignadas a él y los importes requieren permiso separado.
 
 Pendiente: almacenamiento de fotos, caché, colas, exportaciones y eventos en vivo; cuando existan deberán propagar y verificar el tenant en cada consumidor. No afirmar aislamiento de componentes aún no construidos. El almacén global de autenticación y la separación de roles SQL requieren revisión de seguridad antes de comercialización.
+
+En 0.4 se extiende FORCE RLS a cajas, turnos, cuentas internas, recibos, reembolsos y movimientos. Las referencias compuestas incluyen empresa y sucursal para impedir asociar un cobro con otra orden o turno. La API limita además cada lectura al alcance del usuario y cada escritura al turno propio salvo cash.manage. La administración global de licencias no concede acceso al libro financiero de empresas.

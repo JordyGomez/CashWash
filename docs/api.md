@@ -66,6 +66,33 @@ POST /v1/orders requiere cabecera Idempotency-Key con UUID. Primera ejecución: 
 
 Las transiciones solo avanzan en etapas habilitadas, permiten omitir etapas opcionales y exigen trabajo antes de listo y listo antes de entregado. La cancelación es terminal y necesita motivo. Un lavador solo opera sus órdenes asignadas, sin importes; las entregas y cancelaciones exigen permisos separados.
 
-No existen aún contratos para facturas, caja, pagos, soporte o push en tiempo real.
+No existen aún contratos para facturas fiscales, pagos integrados, soporte o push en tiempo real. Los contratos de caja y pagos manuales se detallan a continuación.
 
 La web utiliza rutas del mismo origen: POST /api/auth/login crea la cookie HttpOnly sin devolver token, POST /api/auth/logout revoca la sesión, y /api/backend/* media una lista cerrada de contratos. No exponer CASHWASH_API_ORIGIN al navegador. El contexto propio no exige tenant.read; las rutas de negocio conservan sus permisos y RLS.
+
+
+## Caja y cobros manuales
+
+Importes en centavos DOP. Escrituras financieras requieren módulo billing activo, licencia vigente y permiso específico. Lectura histórica con billing.read independiente de la preferencia del módulo. El superadmin no hereda acceso financiero. Salvo crear la definición de caja, cada POST de esta tabla requiere Idempotency-Key UUID, devuelve 201 inicialmente y 200 en repetición; Idempotent-Replayed indica el resultado. Un contenido/ruta/actor distinto con la misma clave devuelve 409. Respuestas no-store.
+
+| Método y ruta | Contrato principal |
+| --- | --- |
+| GET /v1/cash/registers | branchId opcional; cajas y turno abierto |
+| POST /v1/cash/registers | branchId, name; cash.manage |
+| GET /v1/cash/sessions | branchId, limit, after; historial paginado |
+| POST /v1/cash/sessions | registerId, openingMinor; cash.open |
+| GET /v1/cash/sessions/:id | Arqueo actual o snapshot cerrado, operadores y totales por medio |
+| GET /v1/cash/sessions/:id/movements | limit, after; movimientos y responsable |
+| POST /v1/cash/sessions/:id/movements | kind CASH_IN/CASH_OUT, amountMinor, reason; cash.adjust |
+| POST /v1/cash/sessions/:id/close | version, countedMinor, note; cash.close; motivo si hay diferencia |
+| GET /v1/billing/orders | branchId, search placa/UUID, scope PENDING/ALL, limit, after |
+| GET /v1/billing/orders/:id | Cuenta, líneas, total/descuento/cobrado/saldo, estado interno y recibos |
+| POST /v1/billing/payments | orderId, sessionId, tenders; allowPartial, discountMinor/discountReason opcionales |
+| GET /v1/billing/payments | branchId, limit, after; recibos paginados |
+| GET /v1/billing/payments/:id | Recibo interno, snapshot histórico y datos del reembolso si existe |
+| POST /v1/billing/payments/:id/refund | sessionId, reason, reference para medios externos; devolución completa |
+| GET /v1/billing/reports | branchId opcional, from/until ISO-8601; desde inclusive/hasta exclusivo, máximo 31 días |
+
+Cada tender contiene method CASH/TRANSFER/INDEPENDENT_CARD, amountMinor positivo, reference nullable y tenderedMinor nullable. No repetir medios. Los externos requieren referencia y prohíben tenderedMinor; CASH permite declarar efectivo recibido para calcular cambio. El array vacío sirve solo para la primera cuenta de importe cero/cortesía completa. Una suma menor al saldo requiere allowPartial y billing.partial. El descuento exige billing.discount y razón; queda fijado al primer recibo. El servidor rechaza sobrepagos, caja cerrada, sucursal distinta e intentos sobre órdenes canceladas.
+
+El reembolso no modifica el recibo y necesita turno abierto de la misma sucursal, efectivo suficiente y billing.refund. El cajero usa turnos propios; cash.manage habilita administración dentro del alcance de sucursal. Los reportes describen movimientos registrados manualmente, sin confirmar bancos ni emitir documentos fiscales. Ver caja-cobros.md para límites y garantías.

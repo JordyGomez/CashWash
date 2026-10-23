@@ -10,4 +10,4 @@ La entrega actual incluye apps/api y apps/web. El trabajo siguiente debe conserv
 
 Usar TypeScript estricto, validación Zod en el borde, SQL parametrizado y migraciones transaccionales versionadas. No cambiar migraciones ya publicadas: añadir otra y extender el migrador. Mantener documentos de estado honestos: una interfaz de integración no equivale a una integración certificada.
 
-Antes de integrar: revisar autorización de cada ruta, aislamiento por empresa/sucursal, transacciones, errores, pruebas y límites de los módulos. Los datos fiscales emitidos y auditorías no deben poder reescribirse.
+Antes de integrar: revisar autorización de cada ruta, aislamiento por empresa/sucursal, transacciones, errores, pruebas y límites de los módulos. Los datos fiscales emitidos y auditorías no deben poder reescribirse. Los cobros manuales, reembolsos, recibos y movimientos son append-only; los cierres son inmutables. Nunca corregir un saldo mediante UPDATE directo del historial.
