@@ -1,6 +1,6 @@
 {
   "name": "cashwash",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -26,6 +26,7 @@
     "test:vercel": "tsx scripts/test-vercel.ts",
     "db:migrate": "tsx apps/api/src/migrate.ts",
     "admin:provision": "tsx apps/api/src/provision.ts",
+    "admin:invite": "tsx apps/api/src/invite-founder.ts",
     "check": "npm run typecheck && npm test && npm run build && npm run test:startup"
   },
   "dependencies": {

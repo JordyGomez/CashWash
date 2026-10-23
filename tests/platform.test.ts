@@ -1,3 +1,4 @@
+import { testInvitation } from '../scripts/test-access-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -18,7 +19,7 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
   const suffix = randomUUID().slice(0, 8);
   async function register(name: string) {
     const email = name.toLowerCase().replace(/\s+/g, '') + suffix + '@example.test';
-    const created = await request('POST', '/v1/auth/register', undefined, { email, password, businessName: name, ownerName: 'Propietario ' + name });
+    const created = await request('POST', '/v1/auth/register', undefined, { email, password, businessName: name, ownerName: 'Propietario ' + name, invitationCode: (await testInvitation(db, email)).invitationCode });
     assert.equal(created.statusCode, 201, created.body);
     const logged = await request('POST', '/v1/auth/login', undefined, { email, password });
     assert.equal(logged.statusCode, 200, logged.body);
@@ -31,7 +32,7 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     assert.equal((await request('GET', '/')).json().developer, 'LosYordis');
   });
   await t.test('validación rechaza tenant y privilegios falsificados', async () => {
-    assert.equal((await request('POST', '/v1/auth/register', undefined, { email: 'forged@example.test', password, businessName: 'X', ownerName: 'Y', tenant_id: b.tenantId })).statusCode, 400);
+    assert.equal((await request('POST', '/v1/auth/register', undefined, { email: 'forged@example.test', password, businessName: 'X', ownerName: 'Y', tenant_id: b.tenantId, invitationCode: 'x'.repeat(43) })).statusCode, 400);
     assert.equal((await request('POST', '/v1/branches', a.token, { name: 'X', tenant_id: b.tenantId })).statusCode, 400);
     assert.equal((await request('GET', '/v1/tenant', 'invalid')).statusCode, 401);
   });

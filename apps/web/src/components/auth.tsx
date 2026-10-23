@@ -4,7 +4,15 @@ import { branding } from '@cashwash/config/branding';
 import { api } from '../lib/client';
 import { Field, Icon, Notice } from './ui';
 
-export function Auth({ onLogin, message }: { onLogin: () => void; message?: string }) {
+export function Auth({
+  onLogin,
+  message,
+  platformOnly = false,
+}: {
+  onLogin: () => void;
+  message?: string;
+  platformOnly?: boolean;
+}) {
   const [register, setRegister] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -25,6 +33,7 @@ export function Auth({ onLogin, message }: { onLogin: () => void; message?: stri
             password,
             businessName: data.get('businessName'),
             ownerName: data.get('ownerName'),
+            invitationCode: data.get('invitationCode'),
           },
         });
         setRegister(false);
@@ -96,10 +105,16 @@ export function Auth({ onLogin, message }: { onLogin: () => void; message?: stri
             <Icon name="lock" size={26} />
           </span>
           <p className="eyebrow">TU OPERACIÓN COMIENZA AQUÍ</p>
-          <h2>{register ? 'Dale espacio a tu negocio' : 'Bienvenido de nuevo'}</h2>
+          <h2>
+            {register
+              ? 'Activa tu empresa'
+              : platformOnly
+                ? 'Administración LosYordis'
+                : 'Bienvenido de nuevo'}
+          </h2>
           <p className="muted">
             {register
-              ? 'Registra tu empresa y configura tus propios servicios.'
+              ? 'Necesitas una invitación de LosYordis con una licencia asignada.'
               : 'Entra para ver qué está pasando en tu car wash.'}
           </p>
           <Notice kind="success">{message}</Notice>
@@ -109,6 +124,16 @@ export function Auth({ onLogin, message }: { onLogin: () => void; message?: stri
               <>
                 <Field label="Nombre de tu car wash">
                   <input name="businessName" required maxLength={120} autoComplete="organization" />
+                </Field>
+                <Field label="Código de invitación">
+                  <input
+                    name="invitationCode"
+                    type="password"
+                    required
+                    minLength={43}
+                    maxLength={43}
+                    autoComplete="off"
+                  />
                 </Field>
                 <Field label="Tu nombre">
                   <input name="ownerName" required maxLength={120} autoComplete="name" />
@@ -151,25 +176,38 @@ export function Auth({ onLogin, message }: { onLogin: () => void; message?: stri
               </Field>
             )}
             <button className="button primary full" disabled={busy}>
-              {busy ? 'Conectando…' : register ? 'Crear mi empresa' : 'Entrar a mi car wash'}
+              {busy
+                ? 'Conectando…'
+                : register
+                  ? 'Activar mi empresa'
+                  : platformOnly
+                    ? 'Entrar al superadmin'
+                    : 'Entrar a mi car wash'}
               <Icon name="arrow" size={18} />
             </button>
           </form>
-          <div className="auth-switch">
-            {register ? '¿Ya tienes una cuenta?' : '¿Es tu primera vez?'}{' '}
-            <button
-              className="text-button"
-              onClick={() => {
-                setRegister(!register);
-                setError('');
-                setMfa(false);
-              }}
-            >
-              {register ? 'Iniciar sesión' : 'Registrar mi empresa'}
-            </button>
-          </div>
+          {!platformOnly && (
+            <div className="auth-switch">
+              {register ? '¿Ya tienes una cuenta?' : '¿Es tu primera vez?'}{' '}
+              <button
+                className="text-button"
+                onClick={() => {
+                  setRegister(!register);
+                  setError('');
+                  setMfa(false);
+                }}
+              >
+                {register ? 'Iniciar sesión' : 'Tengo una invitación'}
+              </button>
+            </div>
+          )}
+          {platformOnly && (
+            <p>
+              <a href="/superadmin/activar">Activar acceso de fundador</a>
+            </p>
+          )}
           <p className="auth-help">
-            ¿No puedes acceder? Solicita al propietario un restablecimiento de tu cuenta.
+            Para activar una empresa, contacta a LosYordis y solicita tu licencia e invitación.
           </p>
         </div>
       </section>

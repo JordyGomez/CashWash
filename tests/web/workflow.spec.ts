@@ -4,8 +4,11 @@ import { randomUUID } from 'node:crypto';
 async function register(page: Page, name: string) {
   const email = randomUUID() + '@example.test',
     password = 'Passphrase de prueba ' + randomUUID();
+  const fixture = await page.request.post('http://127.0.0.1:3101/__test/invitation', { data: { email } });
+  const { invitationCode } = await fixture.json();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Registrar mi empresa', exact: true }).click();
+  await page.getByRole('button', { name: 'Tengo una invitación', exact: true }).click();
+  await page.getByLabel('Código de invitación', { exact: true }).fill(invitationCode);
   await page.getByLabel('Nombre de tu car wash', { exact: true }).fill(name);
   await page.getByLabel('Tu nombre', { exact: true }).fill('Propietario de prueba');
   await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
@@ -13,7 +16,7 @@ async function register(page: Page, name: string) {
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Crear mi empresa', exact: true }).click();
+  await page.getByRole('button', { name: 'Activar mi empresa', exact: true }).click();
   const login = await (await response).json();
   expect(login.authenticated).toBe(true);
   expect(login.token).toBeUndefined();

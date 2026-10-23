@@ -1,3 +1,5 @@
+import { connectDatabase } from '../apps/api/src/database.js';
+import { testInvitation } from './test-access-fixtures.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -54,15 +56,20 @@ try {
   for (let attempt = 0; attempt < 50; attempt++) {
     try {
       const health = await request('/api/health');
-      if (health.ok) { assert.equal((await health.json()).schemaVersion, 3); ready = true; break; }
+      if (health.ok) { assert.equal((await health.json()).schemaVersion, 4); ready = true; break; }
     } catch { /* Esperar el arranque, con un plazo acotado. */ }
     if (web.exitCode !== null) throw new Error('Next.js terminó antes de estar listo');
     await new Promise((r) => setTimeout(r, 200));
   }
   assert.equal(ready, true, 'La API integrada debe consultar PostgreSQL');
   const account = { email: randomUUID() + '@example.test', password: 'Vercel test passphrase only 2026', businessName: 'Prueba efímera', ownerName: 'Prueba' };
-  assert.equal((await request('/api/backend/auth/register', 'POST', account, undefined, 'https://untrusted.example.test')).status, 403);
-  assert.equal((await request('/api/backend/auth/register', 'POST', account)).status, 201);
+  assert.equal((await request('/api/backend/auth/register', 'POST', account)).status, 403);
+  const fixtureDb = await connectDatabase({ url: env.DATABASE_URL, production: true });
+  const invitationCode = (await testInvitation(fixtureDb, account.email)).invitationCode;
+  await fixtureDb.close();
+  const invitedAccount = { ...account, invitationCode };
+  assert.equal((await request('/api/backend/auth/register', 'POST', invitedAccount, undefined, 'https://untrusted.example.test')).status, 403);
+  assert.equal((await request('/api/backend/auth/register', 'POST', invitedAccount)).status, 201);
   const login = await request('/api/auth/login', 'POST', { email: account.email, password: account.password });
   assert.equal(login.status, 200);
   assert.deepEqual(await login.json(), { authenticated: true, mustChangePassword: false });

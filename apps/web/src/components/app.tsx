@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { PlatformAdmin } from './platform-admin';
 import { branding } from '@cashwash/config/branding';
 import type { Permission } from '@cashwash/shared/modules';
 import { api, ApiError, can, moduleEnabled, useResource } from '../lib/client';
@@ -11,7 +12,7 @@ import { Catalog } from './catalog';
 import { Reception } from './reception';
 import { Customers, Team } from './people';
 import { Settings } from './settings';
-import { Icon, Field, Loading, Notice } from './ui';
+import { Icon, Loading, Notice } from './ui';
 
 type View =
   | 'cash'
@@ -43,7 +44,7 @@ const navigation: {
   { key: 'cash', text: 'Caja y cobros', icon: 'cash', permission: 'billing.read' },
   { key: 'settings', text: 'Configuración', icon: 'settings', permission: 'tenant.write' },
 ];
-export function CashWashApp() {
+export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean } = {}) {
   const [me, setMe] = useState<Me | null>(),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -139,8 +140,11 @@ export function CashWashApp() {
           void loadMe();
         }}
         message={message}
+        platformOnly={platformOnly}
       />
     );
+  if (platformOnly && !me.platformAdmin)
+    return <main className="standalone"><section className="surface narrow"><h1>Acceso exclusivo de LosYordis</h1><p>Tu cuenta pertenece a una empresa. Utiliza el panel de tu negocio.</p><a href="/">Ir a mi empresa</a><button className="button secondary" onClick={logout}>Cerrar sesión</button></section></main>;
   if (me.mustChangePassword || me.platformAdmin)
     return (
       <main className="standalone">
@@ -160,7 +164,7 @@ export function CashWashApp() {
         {me.mustChangePassword ? (
           <PasswordForm forced onChanged={passwordChanged} />
         ) : (
-          <PlatformLicense />
+          <PlatformAdmin />
         )}
       </main>
     );
@@ -386,8 +390,7 @@ function Workspace({
           <Notice>{message || context.error || branches.error}</Notice>
           {session.license.readOnly && (
             <Notice kind="info">
-              Tu licencia permite consultar el historial. Las nuevas operaciones están restringidas;
-              contacta al propietario para regularizarla.
+              {session.license.approved ? 'Tu licencia permite consultar el historial. Las nuevas operaciones están restringidas; contacta a LosYordis para regularizarla.' : 'Tu licencia está pendiente de activación por LosYordis. Puedes consultar tus datos; las nuevas operaciones están bloqueadas.'}
             </Notice>
           )}
           {view === 'board' && (
@@ -433,123 +436,5 @@ function Workspace({
         </footer>
       </div>
     </div>
-  );
-}
-function PlatformLicense() {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [saved, setSaved] = useState('');
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setBusy(true);
-    setError('');
-    setSaved('');
-    try {
-      const tenantId = String(data.get('tenantId'));
-      await api('/platform/tenants/' + tenantId + '/license', {
-        method: 'PATCH',
-        body: {
-          status: data.get('status'),
-          expiresAt: new Date(String(data.get('expiresAt'))).toISOString(),
-          graceUntil: data.get('graceUntil')
-            ? new Date(String(data.get('graceUntil'))).toISOString()
-            : null,
-          maxBranches: Number(data.get('maxBranches')),
-          maxEmployees: Number(data.get('maxEmployees')),
-          modules: [
-            'operations',
-            ...(data.get('employees') === 'on' ? ['employees'] : []),
-            ...(data.get('billing') === 'on' ? ['billing'] : []),
-          ],
-          reason: data.get('reason'),
-        },
-      });
-      setSaved('Licencia actualizada y acción auditada.');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="surface narrow">
-      <p className="eyebrow">LOSYORDIS · PLATAFORMA</p>
-      <h1>Administración de licencias</h1>
-      <p className="muted">
-        Acción administrativa limitada a una empresa identificada. No concede acceso a sus
-        operaciones. Revisa todos los campos: al guardar se reemplazan las condiciones de la
-        licencia.
-      </p>
-      <Notice>{error}</Notice>
-      <Notice kind="success">{saved}</Notice>
-      <form onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <Field label="ID de empresa">
-            <input name="tenantId" required pattern="[0-9a-fA-F-]{36}" />
-          </Field>
-          <Field label="Estado de licencia">
-            <select name="status">
-              {[
-                'ACTIVE',
-                'TRIAL',
-                'PAST_DUE',
-                'GRACE_PERIOD',
-                'SUSPENDED',
-                'CANCELLED',
-                'EXPIRED',
-              ].map((state) => (
-                <option key={state}>{state}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Vencimiento" help="Hora local de este navegador.">
-            <input name="expiresAt" type="datetime-local" required />
-          </Field>
-          <Field
-            label="Fin de gracia (opcional)"
-            help="Necesario para permitir operaciones durante un período de gracia. Hora local de este navegador."
-          >
-            <input name="graceUntil" type="datetime-local" />
-          </Field>
-          <div className="form-grid">
-            <Field label="Sucursales permitidas">
-              <input
-                name="maxBranches"
-                type="number"
-                min={1}
-                max={1000}
-                defaultValue={1}
-                required
-              />
-            </Field>
-            <Field label="Personas permitidas">
-              <input
-                name="maxEmployees"
-                type="number"
-                min={1}
-                max={10000}
-                defaultValue={5}
-                required
-              />
-            </Field>
-          </div>
-          <label className="check-label">
-            <input name="employees" type="checkbox" defaultChecked />
-            Módulo de empleados contratado
-          </label>
-          <label className="check-label">
-            <input name="billing" type="checkbox" defaultChecked />
-            Módulo de caja y cobros contratado
-          </label>
-          <Field label="Motivo administrativo">
-            <textarea name="reason" minLength={10} maxLength={500} required />
-          </Field>
-          <button className="button primary" disabled={busy}>
-            Guardar licencia
-          </button>
-        </fieldset>
-      </form>
-    </section>
   );
 }

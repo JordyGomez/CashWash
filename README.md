@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.4.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. La emisión fiscal, las terminales integradas y la preparación comercial siguen pendientes.
+**Estado 0.5.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. La emisión fiscal, las terminales integradas y la preparación comercial siguen pendientes.
 
 ## Desarrollo
 
@@ -28,14 +28,14 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 
 ## Qué funciona
 
-- Registro de empresa, sucursal principal, propietario y licencia de prueba de 14 días.
+- Activación de empresa, sucursal principal y propietario mediante invitación privada con licencia aprobada por LosYordis; pruebas solo por concesión expresa.
 - Login con Argon2id, tokens opacos con digest persistido, caducidad, logout y cambio de contraseña con revocación de sesiones.
 - Empleados, contraseña inicial aleatoria mostrada una vez, cambio obligatorio y restablecimiento autorizado.
 - Ocho roles iniciales, roles personalizados y controles de empresa, sucursal y permisos.
 - Configuración empresarial con versión, aislamiento RLS, auditoría inmutable para el rol de ejecución.
 - Consulta de licencias, restricciones por vencimiento, suspensión y reactivación administrativa auditada.
 - Registro de módulos con dependencias y diferencias entre contratación, implementación y activación.
-- Aprovisionamiento explícito de fundadores con TOTP obligatorio, secreto cifrado y sin cuentas predeterminadas.
+- Activación web privada de fundadores con contraseña propia, TOTP obligatorio y secreto cifrado; panel `/superadmin` para empresas, licencias e invitaciones.
 - Clientes rápidos, vehículos con placa opcional y búsqueda por placa normalizada.
 - Servicios por sucursal, precios por categoría y cotización calculada en el servidor.
 - Recepción idempotente, prevención de órdenes activas duplicadas y precios históricos.

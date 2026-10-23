@@ -3,10 +3,15 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { connectDatabase } from '../apps/api/src/database.js';
 import { buildApp } from '../apps/api/src/app.js';
+import { testInvitation } from './test-access-fixtures.js';
+import { issueFounderInvitation } from '../apps/api/src/founder-invitation.js';
 
 const folder = await mkdtemp(join(tmpdir(), 'cashwash-browser-api-'));
 const db = await connectDatabase({ dataDir: folder });
-const app = await buildApp(db);
+const app = await buildApp(db, { mfaKey: 'a'.repeat(64) });
+// Este servidor de pruebas solo escucha en loopback con una base efímera.
+app.post('/__test/invitation', async (request) => testInvitation(db, (request.body as { email: string }).email));
+app.post('/__test/founder', async (request) => issueFounderInvitation(db, (request.body as { email: string }).email));
 let closing = false;
 async function stop() {
   if (closing) return;

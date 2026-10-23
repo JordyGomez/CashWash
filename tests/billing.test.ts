@@ -1,3 +1,4 @@
+import { testInvitation } from '../scripts/test-access-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -32,7 +33,9 @@ test('caja y cobros manuales: saldos, recibos inmutables, concurrencia y aislami
   const password = 'Passphrase temporal para pruebas financieras';
   async function company() {
     const email = randomUUID() + '@example.test';
+    const invitationCode = (await testInvitation(db, email)).invitationCode;
     const registered = await call('POST', '/v1/auth/register', undefined, {
+      invitationCode,
       email,
       password,
       ownerName: 'Dueño temporal',

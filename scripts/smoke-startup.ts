@@ -1,6 +1,8 @@
+import { connectDatabase } from '../apps/api/src/database.js';
+import { testInvitation } from './test-access-fixtures.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -66,10 +68,15 @@ async function post(path: string, body: Record<string, unknown>) {
   });
 }
 try {
-  await start();
   const email = randomBytes(8).toString('hex') + '@example.test',
     password = randomBytes(24).toString('base64url');
+  await mkdir(join(folder, '.local'), { recursive: true });
+  const db = await connectDatabase({ dataDir: join(folder, '.local/database') });
+  const invitationCode = (await testInvitation(db, email)).invitationCode;
+  await db.close();
+  await start();
   const created = await post('/v1/auth/register', {
+    invitationCode,
     email,
     password,
     ownerName: 'Prueba temporal',

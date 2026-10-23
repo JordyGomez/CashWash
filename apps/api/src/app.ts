@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { schemaVersion, type Database, type Sql } from './database.js';
 import type { User, License, Context } from './context.js';
 import { registerBilling } from './billing.js';
+import { registerOnboarding } from './onboarding.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, decryptSecret, hashPassword, newPassword, newToken, tokenHash, validTotpStep } from './security.js';
 import { HttpError, requireValue } from './errors.js';
@@ -16,11 +17,11 @@ const id = z.string().uuid();
 const label = z.string().trim().min(1).max(120);
 const email = z.email().max(254).transform((v) => v.toLowerCase());
 const password = z.string().min(15).max(128);
-const registerSchema = z.object({ email, password, businessName: label, ownerName: label }).strict();
 const loginSchema = z.object({ email, password: z.string().min(1).max(128), code: z.string().regex(/^\d{6}$/).optional() }).strict();
 const settingSchema = z.object({ name: label, legalName: label.nullable().optional(), rnc: z.string().regex(/^(\d{9}|\d{11})$/).nullable().optional(), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i), version: z.number().int().positive() }).strict();
 
 export function licenseAllowsWrites(license: License, now = Date.now()): boolean {
+  if (!license.approved_at) return false;
   if (['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(license.status) && new Date(license.expires_at).getTime() > now) return true;
   return ['PAST_DUE', 'GRACE_PERIOD'].includes(license.status) && license.grace_until !== null && new Date(license.grace_until).getTime() > now;
 }
@@ -80,29 +81,19 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     app.log.error({ code: fault.code }, 'Error interno');
     return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
   });
-  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.4.0', schemaVersion }; });
+  app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: '0.5.0', schemaVersion }; });
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
 
-  app.post('/v1/auth/register', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (request, reply) => {
-    const body = registerSchema.parse(request.body), tenantId = randomUUID(), userId = randomUUID(), branchId = randomUUID();
-    const encoded = await hashPassword(body.password);
-    const result = await db.tx(async (sql) => {
-      await sql.query('INSERT INTO tenants(id,name,primary_color) VALUES ($1,$2,$3)', [tenantId, body.businessName, branding.primaryColor]);
-      await sql.query('INSERT INTO branches(id,tenant_id,name) VALUES ($1,$2,$3)', [branchId, tenantId, 'Principal']);
-      const roles: Record<string, string> = {};
-      for (const [name, grants] of Object.entries(builtInRoles)) {
-        roles[name] = randomUUID();
-        await sql.query('INSERT INTO roles(id,tenant_id,name,permissions,system_role) VALUES ($1,$2,$3,$4,true)', [roles[name], tenantId, name, JSON.stringify(grants)]);
-      }
-      await sql.query('INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name) VALUES ($1,$2,$3,$4,$5,$6)', [userId, body.email, encoded, tenantId, roles.OWNER, body.ownerName]);
-      await sql.query("INSERT INTO licenses(tenant_id,status,expires_at,entitled_modules) VALUES ($1,'TRIAL',now()+interval '14 days','[\"operations\",\"employees\",\"billing\"]')", [tenantId]);
-      for (const key of Object.keys(moduleDefinitions)) await sql.query('INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES ($1,$2,$3)', [tenantId, key, key === 'operations' || key === 'employees']);
-      await audit(sql, { id: userId, tenant_id: tenantId }, 'tenant.registered', tenantId);
-      return { tenantId, userId, branchId };
-    }, tenantId);
-    return reply.code(201).send(result);
-  });
-  app.post('/v1/auth/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (request, reply) => {
+  registerOnboarding(app, db, options, currentUser, audit);
+  app.post('/v1/auth/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
+    // Los navegadores comparten la IP del BFF. Una cuenta existente tiene su
+    // propia cuota; correos inventados comparten la cuota anónima del servidor.
+    const candidate = (request.body as { email?: unknown } | null)?.email;
+    const user = typeof candidate === 'string' && candidate.length <= 254
+      ? await db.tx(async (sql) => (await sql.query('SELECT id FROM auth_users WHERE email=$1 AND active', [candidate.toLowerCase()]))[0])
+      : undefined;
+    return user ? 'login:user:' + user.id : 'login:ip:' + request.ip;
+  } } } }, async (request, reply) => {
     const body = loginSchema.parse(request.body);
     const user = await db.tx(async (sql) => (await sql.query<User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number }>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
     const valid = await checkPassword(user?.password_hash ?? dummyHash, body.password);
@@ -134,7 +125,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
         user: { id: c.user.id, name: c.user.display_name, branchId: c.user.branch_id },
         tenant,
         permissions: c.permissions,
-        license: { status: c.license.status, expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license) },
+        license: { status: c.license.status, expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) },
         modules: await moduleSnapshot(sql, c),
         observedAt: new Date().toISOString(),
       };
@@ -160,7 +151,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     }, user.tenant_id ?? undefined);
     return reply.code(204).send();
   });
-  app.get('/v1/tenant', (request) => tenantAction(request, 'tenant.read', false, async (sql, c) => ({ tenant: requireValue((await sql.query('SELECT * FROM tenants'))[0]), license: { ...c.license, readOnly: !licenseAllowsWrites(c.license) } })));
+  app.get('/v1/tenant', (request) => tenantAction(request, 'tenant.read', false, async (sql, c) => ({ tenant: requireValue((await sql.query('SELECT * FROM tenants'))[0]), license: { ...c.license, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) } })));
   app.patch('/v1/tenant', (request) => tenantAction(request, 'tenant.write', true, async (sql, c) => {
     const body = settingSchema.parse(request.body);
     const before = (await sql.query('SELECT * FROM tenants'))[0];
@@ -268,7 +259,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     if (!body.modules.includes('operations')) throw new HttpError(400, 'ESSENTIAL_MODULE', 'La licencia debe incluir operaciones');
     return db.tx(async (sql) => {
       const before = requireValue((await sql.query('SELECT * FROM licenses FOR UPDATE'))[0]);
-      const row = (await sql.query('UPDATE licenses SET status=$1,expires_at=$2,grace_until=$3,max_branches=$4,max_employees=$5,entitled_modules=$6,updated_at=now() RETURNING *', [body.status, body.expiresAt, body.graceUntil, body.maxBranches, body.maxEmployees, JSON.stringify([...new Set(body.modules)])]))[0];
+      const row = (await sql.query('UPDATE licenses SET status=$1,expires_at=$2,grace_until=$3,max_branches=$4,max_employees=$5,entitled_modules=$6,approved_at=now(),approved_by=$7,updated_at=now() RETURNING *', [body.status, body.expiresAt, body.graceUntil, body.maxBranches, body.maxEmployees, JSON.stringify([...new Set(body.modules)]), user.id]))[0];
       await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, { reason: body.reason, before, after: row });
       return row;
     }, tenantId);

@@ -18,3 +18,6 @@ GRANT SELECT, INSERT ON cash_registers, internal_sales, payment_receipts, paymen
 GRANT SELECT, INSERT, UPDATE ON cash_sessions TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON cash_registers, internal_sales, payment_receipts, payment_refunds, cash_movements FROM cashwash_runtime;
 REVOKE DELETE, TRUNCATE ON cash_sessions FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON access_invitations TO cashwash_runtime;
+GRANT SELECT, INSERT ON platform_audit_events TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON platform_audit_events FROM cashwash_runtime;

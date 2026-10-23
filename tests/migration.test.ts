@@ -65,7 +65,7 @@ test('actualiza una base 0.1 existente, preserva datos y roles personalizados, a
               sql.query('SELECT version FROM schema_migrations ORDER BY version'),
             )
           ).map((v) => v.version),
-          [1, 2, 3],
+          [1, 2, 3, 4],
         );
         assert.equal((await db.tx((sql) => sql.query('SELECT * FROM wash_orders'))).length, 0);
       } finally {
@@ -202,6 +202,23 @@ test('actualiza 0.3 sin alterar órdenes, roles personalizados ni contratación 
           ['operations', 'employees'],
         );
         assert.equal(
+          (await db.tx((sql) => sql.query('SELECT approved_at FROM licenses'), tenant))[0]!
+            .approved_at,
+          null,
+        );
+        assert.ok(
+          (await db.tx((sql) => sql.query('SELECT approved_at FROM licenses'), paidTenant))[0]!
+            .approved_at,
+        );
+        assert.equal(
+          (
+            await db.tx((sql) =>
+              sql.query("SELECT relforcerowsecurity FROM pg_class WHERE oid='licenses'::regclass"),
+            )
+          )[0]!.relforcerowsecurity,
+          true,
+        );
+        assert.equal(
           (
             await db.tx(
               (sql) => sql.query("SELECT enabled FROM tenant_modules WHERE module_key='billing'"),
@@ -217,6 +234,60 @@ test('actualiza 0.3 sin alterar órdenes, roles personalizados ni contratación 
       } finally {
         await db.close();
       }
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('actualiza 0.4: conserva pruebas concedidas por LosYordis y exige revisión de pruebas automáticas', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'cashwash-license-upgrade-'));
+  const manual = randomUUID(),
+    automatic = randomUUID(),
+    admin = randomUUID();
+  try {
+    const legacy = new PGlite(folder);
+    await legacy.waitReady;
+    for (const file of ['001_platform.sql', '002_wash_operations.sql', '003_cash_payments.sql'])
+      await legacy.exec(await readFile('apps/api/migrations/' + file, 'utf8'));
+    await legacy.query(
+      'INSERT INTO schema_migrations(version) VALUES(2),(3) ON CONFLICT DO NOTHING',
+    );
+    await legacy.query(
+      "INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin,mfa_secret) VALUES($1,$2,'fixture','Operador',true,'fixture')",
+      [admin, randomUUID() + '@example.test'],
+    );
+    for (const id of [manual, automatic]) {
+      await legacy.query("INSERT INTO tenants(id,name) VALUES($1,'Negocio anterior')", [id]);
+      await legacy.query(
+        "INSERT INTO licenses(tenant_id,status,expires_at,max_employees) VALUES($1,'TRIAL',now()+interval '7 days',11)",
+        [id],
+      );
+    }
+    await legacy.query(
+      "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,details) VALUES($1,$2,$3,'license.updated',$2,'{}')",
+      [randomUUID(), manual, admin],
+    );
+    await legacy.close();
+    const db = await connectDatabase({ dataDir: folder });
+    try {
+      const reviewed = (
+        await db.tx((sql) => sql.query('SELECT approved_at,max_employees FROM licenses'), manual)
+      )[0]!;
+      const unreviewed = (
+        await db.tx((sql) => sql.query('SELECT approved_at,max_employees FROM licenses'), automatic)
+      )[0]!;
+      assert.ok(reviewed.approved_at);
+      assert.equal(unreviewed.approved_at, null);
+      assert.equal(reviewed.max_employees, 11);
+      assert.equal(unreviewed.max_employees, 11);
+      assert.equal(
+        (await db.tx((sql) => sql.query('SELECT * FROM audit_events'), manual)).length,
+        1,
+      );
+      assert.equal((await db.tx((sql) => sql.query('SELECT * FROM licenses'))).length, 0);
+    } finally {
+      await db.close();
     }
   } finally {
     await rm(folder, { recursive: true, force: true });

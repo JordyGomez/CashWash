@@ -21,7 +21,7 @@ export type Session = {
   user: { id: string; name: string; branchId: string | null };
   tenant: { id: string; name: string; primary_color: string; currency: string; timezone: string };
   permissions: Permission[];
-  license: { status: string; expiresAt: string; readOnly: boolean };
+  license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean };
   modules: ModuleState[];
   observedAt: string;
 };

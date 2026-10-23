@@ -6,7 +6,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | --- | --- |
 | GET /health | Estado de conexión/esquema |
 | GET / | Branding y estado no configurado de integraciones |
-| POST /v1/auth/register | email, password (15–128), businessName, ownerName → tenantId, userId, branchId |
+| POST /v1/auth/register | invitationCode, email, password (15–128), businessName, ownerName → tenantId, userId, branchId |
 | POST /v1/auth/login | email, password, code TOTP cuando aplica → token, expiresIn, mustChangePassword |
 | GET /v1/me | Identidad y alcance autenticados |
 | GET /v1/session/context | Usuario propio, empresa mínima, permisos, licencia y módulos efectivos; no-store |
@@ -30,7 +30,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 
 ## Ejemplo de registro local
 
-Enviar por un cliente HTTP local POST /v1/auth/register con un correo propio de desarrollo, una frase de paso de al menos 15 caracteres, businessName y ownerName. Luego POST /v1/auth/login y utilizar el token devuelto en Authorization para consultar /v1/tenant y /v1/branches.
+Obtener primero una invitación emitida por LosYordis para el correo del propietario. Enviar POST /v1/auth/register con invitationCode, el correo autorizado, una frase de paso de al menos 15 caracteres, businessName y ownerName. Sin invitación válida se devuelve 403 INVITATION_REQUIRED. Luego POST /v1/auth/login y utilizar el token devuelto en Authorization para consultar /v1/tenant y /v1/branches.
 
 No publicar contraseñas o tokens en capturas, comandos de shell compartidos o documentación. Los tests contienen ejemplos completos con datos efímeros. Los errores 401 requieren autenticación, 403 permisos/licencia, 404 recurso no disponible y 409 conflicto/configuración.
 
@@ -96,3 +96,14 @@ Importes en centavos DOP. Escrituras financieras requieren módulo billing activ
 Cada tender contiene method CASH/TRANSFER/INDEPENDENT_CARD, amountMinor positivo, reference nullable y tenderedMinor nullable. No repetir medios. Los externos requieren referencia y prohíben tenderedMinor; CASH permite declarar efectivo recibido para calcular cambio. El array vacío sirve solo para la primera cuenta de importe cero/cortesía completa. Una suma menor al saldo requiere allowPartial y billing.partial. El descuento exige billing.discount y razón; queda fijado al primer recibo. El servidor rechaza sobrepagos, caja cerrada, sucursal distinta e intentos sobre órdenes canceladas.
 
 El reembolso no modifica el recibo y necesita turno abierto de la misma sucursal, efectivo suficiente y billing.refund. El cajero usa turnos propios; cash.manage habilita administración dentro del alcance de sucursal. Los reportes describen movimientos registrados manualmente, sin confirmar bancos ni emitir documentos fiscales. Ver caja-cobros.md para límites y garantías.
+
+## Altas y administración 0.5
+
+- `POST /v1/platform/invitations`: superadmin; email, license {status: ACTIVE/TRIAL, expiresAt, maxBranches, maxEmployees, modules}, reason. Devuelve invitationCode una sola vez, con no-store.
+- `GET /v1/platform/invitations`: superadmin; hasta 100 invitaciones comerciales recientes, sin códigos/hashes.
+- `POST /v1/platform/invitations/:id/revoke`: superadmin, cuerpo vacío JSON; revoca una invitación sin consumir.
+- `GET /v1/platform/tenants?cursor=uuid&limit=25`: superadmin, paginación hasta 50 empresas con licencia. Lecturas bajo contexto explícito por tenant, sin bypass SQL ni acceso operativo delegado.
+- `POST /v1/auth/founder/start`: email, invitationCode privado; entrega challenge y clave TOTP para vincular el autenticador.
+- `POST /v1/auth/founder/complete`: email, invitationCode, challenge, password, code TOTP. Consume la invitación y crea la cuenta y sesión transaccionalmente. En la web, el BFF devuelve solo authenticated y guarda la sesión en cookie HttpOnly.
+
+Las invitaciones de fundador se emiten por una herramienta privada del operador; no existe una API pública para emitirlas.

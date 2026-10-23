@@ -38,3 +38,9 @@ Resultado de navegador 0.3 del 2026-10-22: 2 pruebas aprobadas, ninguna fallida,
 El upgrade 0.1→0.4 y 0.3→0.4 se aplica dos veces sobre bases temporales persistentes. Conserva órdenes, precios históricos, permisos personalizados y contratación pagada; solo amplía billing en pruebas TRIAL y no lo activa. El smoke HTTP compilado guarda pago/cambio/caja, reinicia el proceso y repite la intención financiera sin generar otro recibo. Typecheck y build de ambas aplicaciones aprobados; npm audit --omit=dev reportó cero vulnerabilidades conocidas. Esto no equivale a auditoría independiente ni certificación fiscal/bancaria.
 
 Navegador 0.4: 3 pruebas aprobadas en la ejecución final, sin fallidas, omitidas o pendientes. Arranque de desarrollo comprobado con API 0.4.0/esquema 3, web HTTP 200 y rutas privadas HTTP 401.
+
+## Verificación 0.5
+
+69 verificaciones aprobadas con PGlite y 69 con PostgreSQL 17: incluyen invitaciones con correo vinculado, caducidad, revocación y consumo concurrente; licencias aprobadas explícitamente; bloqueo de pruebas automáticas heredadas conservando datos y contratos; activación privada de fundadores con MFA y auditoría inmutable; cuotas independientes para cuentas e invitaciones válidas detrás del BFF.
+
+Cuatro pruebas de navegador aprobadas, incluido el flujo fundador → MFA → invitación con licencia → activación empresarial → suspensión → bloqueo efectivo en la API. Typecheck, build, smoke de persistencia/reintento y prueba del runtime integrado de Vercel con PostgreSQL efímero aprobados. Las pruebas no usan la base de producción ni crean cuentas comerciales allí.

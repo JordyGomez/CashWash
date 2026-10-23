@@ -4,13 +4,21 @@ Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas 
 
 Las cuentas de empleados reciben contraseñas aleatorias individuales, se muestran una sola vez en respuesta no cacheable y deben cambiarse. El reset requiere permisos, alcance de sucursal y dominio del rol objetivo; revoca todas las sesiones.
 
-Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña aleatoria, cambio inicial obligatorio y TOTP. Se rechaza reutilizar el mismo paso TOTP. El secreto se cifra mediante AES-256-GCM con MFA_ENCRYPTION_KEY. No hay cuentas automáticas, contraseñas predeterminadas ni rutas secretas. No se han aprovisionado los fundadores en esta entrega.
+Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña aleatoria, cambio inicial obligatorio y TOTP. Se rechaza reutilizar el mismo paso TOTP. El secreto se cifra mediante AES-256-GCM con MFA_ENCRYPTION_KEY. No hay cuentas automáticas, contraseñas predeterminadas ni rutas secretas. La activación web de los fundadores requiere una invitación privada emitida por el operador, una contraseña propia y la confirmación de TOTP; no concede privilegios por conocer un correo fundador.
 
 La API recibe tokens por Authorization y no expone CORS permisivo. El navegador accede mediante el BFF de Next.js: cookie HttpOnly, SameSite=Lax, ocho horas y Secure cuando WEB_ORIGIN usa HTTPS. No se devuelven tokens al JavaScript ni se guardan en localStorage. Las escrituras exigen Origin exacto, contenido JSON y hasta 32 KiB; se rechaza Sec-Fetch-Site=cross-site. Las rutas del proxy tienen una lista cerrada y el Authorization del navegador se ignora. Respuestas privadas no cacheables y revocación al cerrar/cambiar contraseña. El despliegue público debe usar HTTPS y un origen explícito.
 
-La web configura nosniff, DENY/frame-ancestors, referrer-policy, restricciones de dispositivos y CSP de base/formularios/objetos. React escapa contenido y no se usa HTML arbitrario. Antes de exposición pública falta endurecer CSP de scripts con nonces, revisar dependencias y configurar el proxy de confianza para límites de acceso. El límite general distingue usuarios con sesión válida detrás del BFF; tokens falsos comparten el límite de su IP. Login/registro mantienen límites por IP del servidor: un BFF compartido necesita una estrategia de IP confiable y defensa distribuida antes del uso público.
+La web configura nosniff, DENY/frame-ancestors, referrer-policy, restricciones de dispositivos y CSP de base/formularios/objetos. React escapa contenido y no se usa HTML arbitrario. Antes de exposición pública falta endurecer CSP de scripts con nonces, revisar dependencias y configurar el proxy de confianza para límites de acceso. El límite general distingue usuarios con sesión válida detrás del BFF; tokens falsos comparten el límite de su IP. Login limita por cuenta existente; direcciones desconocidas comparten la cuota anónima. Las invitaciones válidas tienen una cuota propia verificada en la base; códigos inventados comparten la cuota anónima. Estos límites se ejecutan después de analizar el JSON con tamaño acotado. Sigue pendiente una defensa distribuida entre procesos.
 
-## Aprovisionamiento del fundador
+## Activación web del fundador
+
+El operador emite una invitación mediante `npm run admin:invite -- correo-fundador` en una terminal privada y con DATABASE_URL de runtime configurada. Solo admite los dos correos fundadores autorizados; rechaza cuentas ya existentes, revoca invitaciones anteriores sin consumir y registra la emisión. No se crea una cuenta ni una sesión hasta completar la activación.
+
+Abrir `/superadmin/activar`, introducir el correo y código privado, añadir manualmente la clave TOTP a un autenticador y elegir una contraseña de al menos 15 caracteres. Confirmar con un código TOTP válido dentro de 10 minutos. La invitación caduca en 48 horas y se consume transaccionalmente una sola vez. El servidor cifra la clave TOTP, guarda únicamente hashes de invitación/challenge y sesión, y nunca devuelve la sesión al JavaScript del navegador. La contraseña elegida durante la activación sustituye la entrega de una contraseña temporal. El login posterior requiere contraseña y TOTP.
+
+En el despliegue actual, las invitaciones iniciales se entregan mediante las variables privadas de Vercel `CASHWASH_FOUNDER_INVITE_JORDY` y `CASHWASH_FOUNDER_INVITE_YORDI`. Los fundadores las obtienen en el panel de su equipo y las usan en el formulario; nunca se incluyen en Git, variables NEXT_PUBLIC, enlaces, logs ni mensajes de chat. La aplicación no usa esas variables como un bypass: solo admite la invitación persistida, vigente y sin consumir. Se pueden retirar del gestor después de activarlas; no restablecen una cuenta ni omiten MFA.
+
+## Aprovisionamiento por terminal del fundador
 
 En una terminal privada e interactiva, con el servicio detenido para PGlite, definir MFA_ENCRYPTION_KEY mediante el gestor de secretos y ejecutar:
 
@@ -23,8 +31,10 @@ La utilidad se niega a ejecutarse con salida redirigida a logs. Copiar la contra
 
 ## Requisitos antes de producción
 
-Auditoría independiente; MFA enrollment/recovery completo; verificación de correo e invitaciones; bloqueo distribuido de intentos y control de contraseñas comprometidas; recuperación del dueño sin soporte inseguro; rotación de claves; TLS; CSP de scripts y límites de acceso del BFF; gestión de secretos; roles SQL mínimos; alertas; retención y minimización de datos conforme a asesoría legal sobre Ley 172-13. El rate limit actual es por proceso, no una defensa distribuida.
+Auditoría independiente; recuperación de MFA completa; verificación de correo e invitaciones; bloqueo distribuido de intentos y control de contraseñas comprometidas; recuperación del dueño sin soporte inseguro; rotación de claves; TLS; CSP de scripts y límites de acceso del BFF; gestión de secretos; roles SQL mínimos; alertas; retención y minimización de datos conforme a asesoría legal sobre Ley 172-13. El rate limit actual es por proceso, no una defensa distribuida.
 
 Backups cifrados y restauración probada, alta disponibilidad, monitoreo y soporte temporal con autorización aún no están implementados. No registrar PAN, PIN o CVV. No hay almacenamiento de credenciales de adquirentes o certificados fiscales.
 
 El dominio financiero aplica permisos separados para cobro, parcialidad, descuento, devolución, movimientos y reportes. Cada turno se limita al operador que lo abrió salvo cash.manage, sin ampliar sucursal. Las consultas financieras son no-store; recibos/snapshots/ledger y reembolsos no admiten UPDATE/DELETE del runtime. Un trigger impide asientos en turnos cerrados. El formulario de referencias no solicita PAN/PIN/CVV; no hay integración ni almacenamiento de credenciales bancarias.
+
+Las invitaciones comerciales reservan los correos fundadores, vinculan el correo del dueño y la licencia, y se entregan una sola vez en el panel autenticado. Los registros sin invitación se rechazan en la API aunque se llame directamente. Los eventos globales de emisión, revocación y activación tienen un registro append-only separado de la auditoría empresarial. Los endpoints `__test` existen únicamente en un proceso de pruebas aislado que escucha en loopback; no se registran en la aplicación ni en producción.

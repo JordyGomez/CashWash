@@ -1,3 +1,4 @@
+import { testInvitation } from '../scripts/test-access-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ test('operaciones de lavado: precio histórico, estados, permisos y concurrencia
   const password = 'A private test passphrase for operations';
   async function register() {
     const email = randomUUID() + '@example.test';
-    const created = await call('POST', '/v1/auth/register', undefined, { email, password, businessName: 'Pruebas operativas', ownerName: 'Dueño' });
+    const created = await call('POST', '/v1/auth/register', undefined, { email, password, businessName: 'Pruebas operativas', ownerName: 'Dueño', invitationCode: (await testInvitation(db, email)).invitationCode });
     assert.equal(created.statusCode, 201, created.body);
     const logged = await call('POST', '/v1/auth/login', undefined, { email, password });
     return { ...created.json(), token: logged.json().token as string };

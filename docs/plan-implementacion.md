@@ -46,3 +46,7 @@ Fase 4 no se declara completa: faltan productos, impuestos/fiscal, políticas de
 Revisar el almacén global de autenticación frente a recursos con RLS, scopes de sucursal, mínimos de permisos, bloqueo de licencia y límites iniciales de prueba. Para 0.2, revisar migrador ordenado, backfill de roles de sistema, líneas históricas inmutables, idempotencia y tabla de transiciones. El estado entregado es operativo: no equivale a pagado. Los roles personalizados no reciben permisos nuevos automáticamente. No hay implementaciones previas sustituidas: main contenía únicamente README.
 
 No construir adaptadores bancarios basados en supuestos ni presentar resultados de pruebas como autorización externa.
+
+## Entrega 0.5.0
+
+Altas comerciales solo con invitación vinculada a correo y condiciones de licencia aprobadas por LosYordis, sin prueba automática. Migración 004 conserva datos y contratos y deja las pruebas automáticas anteriores pendientes de aprobación. Panel /superadmin con empresas, licencias, emisión y revocación de invitaciones; activación privada de fundadores con contraseña propia y confirmación TOTP. Se valida consumo concurrente, caducidad, revocación, límites, autorización, auditoría inmutable y acceso posterior. El cobro de suscripciones y soporte delegado permanecen pendientes. La base elegida para la siguiente migración es el Supabase de Yordi Lewis.

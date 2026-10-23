@@ -11,7 +11,7 @@ import {
 
 const objectId = '[0-9a-f-]{36}';
 const read = new RegExp(
-  '^(me|session/context|tenant|branches(/' +
+  '^(platform/(tenants|invitations)|me|session/context|tenant|branches(/' +
     objectId +
     ')?|roles|employees|modules|audit|customers|vehicles|services|operators|orders(/' +
     objectId +
@@ -25,7 +25,7 @@ const read = new RegExp(
   'i',
 );
 const post = new RegExp(
-  '^(auth/register|auth/password|branches|roles|employees(/' +
+  '^(platform/invitations(/' + objectId + '/revoke)?|auth/register|auth/password|branches|roles|employees(/' +
     objectId +
     '/reset-password)?|customers|vehicles|services|orders(/quote)?|cash/(registers|sessions(/' +
     objectId +
