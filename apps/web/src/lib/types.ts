@@ -26,6 +26,7 @@ export type Session = {
   observedAt: string;
 };
 export type Branch = { id: string; name: string; address: string };
+export type Bay = { id: string; branch_id: string; name: string; capacity: number; occupied: number; active: boolean; version: number };
 export type Customer = {
   id: string;
   name: string | null;
@@ -74,6 +75,7 @@ export type Order = {
   assigned_user_id: string | null;
   assigned_name: string | null;
   bay: string | null;
+  bay_id: string | null;
   notes: string;
   priority: boolean;
   total_minor?: number;

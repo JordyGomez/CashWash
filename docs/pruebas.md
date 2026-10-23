@@ -56,3 +56,9 @@ Typecheck, build, persistencia/reintento del servidor compilado y runtime integr
 85 verificaciones aprobadas con PGlite y 85 con PostgreSQL 17. Se añaden historial activo/entregado/cancelado, compatibilidad de paginación por ID, orden reciente sin pérdida de microsegundos/empates, fechas inclusivas en la zona del negocio, normalización y búsqueda parcial de placa, rechazo de entradas inválidas y cursores ajenos, permisos de sucursal/asignación y consulta con licencia suspendida. La API no devuelve importes al lavador y los eventos identifican a su actor.
 
 Los cuatro recorridos de navegador están verificados: el flujo operativo consulta dos visitas del mismo vehículo con estados distintos, filtra placa/estado/fecha, abre el detalle histórico, limpia filtros y comprueba vista vacía y acceso móvil del lavador sin importes. Typecheck, build, persistencia/reintento compilado y runtime de Vercel con PostgreSQL efímero aprobados. No se usan datos de producción para pruebas.
+
+## Verificación 0.8
+
+94 verificaciones aprobadas con PGlite y 94 con PostgreSQL 17. Se comprueban áreas por empresa/sucursal, nombres únicos, paginación, reserva concurrente en recepción y reasignación, idempotencia sin doble ocupación, restricciones de capacidad y desactivación, snapshots al renombrar, permisos, auditoría, archivo y licencia suspendida. El upgrade persistente desde 0.7 conserva ubicaciones, precios, estados, versiones, historial y hash de idempotencia, y admite repetir una recepción anterior tras actualizar y reabrir.
+
+Los cuatro recorridos de navegador están verificados; el operativo crea un área, la selecciona al recibir, mantiene la asignación de personal, entrega y comprueba liberación/desactivación. Typecheck, build, persistencia/reintento compilado y runtime integrado Vercel con PostgreSQL efímero aprobados. Datos de pruebas efímeros, separados de producción.

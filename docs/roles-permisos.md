@@ -18,3 +18,5 @@ En 0.4 se añaden billing.read/collect/partial/discount/refund/reports y cash.ma
 El dueño crea roles personalizados con un subconjunto de sus permisos. Crear un empleado no admite rol OWNER ni permisos que el creador no posea. El reset aplica la misma restricción. El administrador de sucursal no puede asignar otra sucursal. Cambiar permisos persistidos se observa en la siguiente petición sin reiniciar sesiones; no hay aún notificaciones push de ese cambio.
 
 La auditoría empresarial está reservada a cuentas sin restricción de sucursal. El modo soporte y permisos delegados temporales no están implementados.
+
+En 0.8, workflow.write incluye gestionar el catálogo de áreas por sucursal. Consultarlo requiere orders.read y además workflow.write, orders.create u orders.assign; no amplía acceso de lavadores al catálogo completo. Los roles y permisos personalizados existentes se conservan. La reserva de áreas forma parte de operaciones y funciona sin empleados habilitados.

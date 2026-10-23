@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.7.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye historial completo de órdenes con filtros por placa, fechas y estado; recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. El superadmin controla invitaciones y licencias con plan, período, precio acordado e historial. La emisión fiscal, las terminales integradas y el cobro de suscripciones siguen pendientes.
+**Estado 0.8.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye áreas de lavado por sucursal con capacidad y ocupación reales; historial completo de órdenes con filtros por placa, fechas y estado; recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. El superadmin controla invitaciones y licencias con plan, período, precio acordado e historial. La emisión fiscal, las terminales integradas y el cobro de suscripciones siguen pendientes.
 
 ## Desarrollo
 
@@ -40,6 +40,7 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Servicios por sucursal, precios por categoría y cotización calculada en el servidor.
 - Recepción idempotente, prevención de órdenes activas duplicadas y precios históricos.
 - Asignación por sucursal, estados configurables, historial y control de cambios simultáneos.
+- Catálogo de áreas por sucursal, capacidad concurrente y ocupación; selección al recibir o reasignar, desactivación protegida e historial conservado.
 - Tablero responsivo con conteos auténticos, detalle e historial; los lavadores solo ven sus órdenes y no sus importes.
 - Historial paginado de todas las visitas por sucursal, incluidas entregadas/canceladas; búsqueda por placa, filtros por estado/días de recepción y detalle con fecha y autor de cada evento.
 - Interfaz para clientes/vehículos, catálogo por categoría, recepción y asignación, equipo y contraseñas iniciales, identidad del negocio, módulos, etapas y roles.

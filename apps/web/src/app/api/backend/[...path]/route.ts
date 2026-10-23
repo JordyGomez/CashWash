@@ -13,7 +13,7 @@ const objectId = '[0-9a-f-]{36}';
 const read = new RegExp(
   '^(platform/(tenants(/' + objectId + '/license/history)?|invitations)|me|session/context|tenant|branches(/' +
     objectId +
-    ')?|roles|employees|modules|audit|customers|vehicles|services|operators|orders(/' +
+    ')?|roles|employees|modules|audit|customers|vehicles|services|bays|operators|orders(/' +
     objectId +
     '(/history)?)?|board|workflow|cash/(registers|sessions(/' +
     objectId +
@@ -27,7 +27,7 @@ const read = new RegExp(
 const post = new RegExp(
   '^(platform/invitations(/' + objectId + '/revoke)?|auth/register|auth/password|branches|roles|employees(/' +
     objectId +
-    '/reset-password)?|customers|vehicles|services|orders(/quote)?|cash/(registers|sessions(/' +
+    '/reset-password)?|customers|vehicles|services|bays|orders(/quote)?|cash/(registers|sessions(/' +
     objectId +
     '/(movements|close))?)|billing/payments(/' +
     objectId +
@@ -39,7 +39,7 @@ const patch = new RegExp(
     objectId +
     '/contact|services/' +
     objectId +
-    '|orders/' +
+    '|bays/' + objectId + '|orders/' +
     objectId +
     '/(state|assignment)|workflow|platform/tenants/' +
     objectId +

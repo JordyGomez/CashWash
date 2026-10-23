@@ -14,7 +14,7 @@ Variables privadas obligatorias en Production:
 
 El despliegue actual conserva temporalmente Neon Free en `iad1`. El destino elegido es el Supabase de Yordi Lewis; falta identificar y configurar su proyecto antes de migrar datos y cambiar DATABASE_URL. Sus variables con prefijo `CASHWASH_DB_` corresponden al aprovisionamiento del proveedor; `DATABASE_URL` usa credenciales separadas de runtime. La conexión propietaria se usa únicamente para aplicar las migraciones y `runtime-grants.sql`, nunca como conexión de la API. No ejecutar migraciones durante el build ni cada invocación. Las variables de producción no se comparten con Preview: antes de desplegar un preview funcional, conectar una base independiente y configurar su propia clave MFA.
 
-Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=5`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
+Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=6`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
 
 `npm run test:vercel`, después del build y con Docker, inicia Next.js con la API integrada y PostgreSQL efímero. Verifica salud real, registro, origen HTTPS de Preview, cookie Secure/HttpOnly, sesión y revocación sin publicar datos de prueba.
 
@@ -60,3 +60,7 @@ Aplicar la migración 005 con el migrador y reaplicar permisos antes de activar 
 ## Actualizar a 0.7
 
 Publicar el build 0.7 con el esquema 5 existente; no hay migraciones nuevas ni variables adicionales. `/api/health` debe indicar version=0.7.0 y schemaVersion=5. El nuevo Historial usa la conexión actual, los permisos existentes y las cookies de sesión del BFF.
+
+## Actualizar a 0.8
+
+Preparar el build 0.8, aplicar la migración 006 y reaplicar runtime-grants.sql con el propietario del esquema antes de activar el despliegue. Conservar DATABASE_URL y la clave MFA existentes. Verificar version=0.8.0/schemaVersion=6, aislamiento y acceso a áreas. El backfill conserva el texto histórico y ajusta capacidad para ocupación heredada. No migra a Supabase ni modifica cuentas de fundadores.

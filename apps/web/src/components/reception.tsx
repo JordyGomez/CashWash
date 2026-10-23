@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { api, can, categoryNames, money, useResource } from '../lib/client';
 import type { Customer, Page, Quote, Service, Session, Vehicle } from '../lib/types';
 import { Empty, Field, Icon, Loading, Notice, SectionHeading } from './ui';
+import { BaySelect } from './bay-select';
 
 export function Reception({
   session,
@@ -107,6 +108,7 @@ export function Reception({
         key: intention.key,
         body: {
           ...body,
+          bayId: data.get('bayId') || null,
           notes: String(data.get('notes') ?? ''),
           priority: data.get('priority') === 'on',
         },
@@ -326,6 +328,7 @@ export function Reception({
                     No hay tarifas para este tipo de vehículo. Configúralas en Servicios.
                   </p>
                 )}
+                <BaySelect branchId={branchId} onChange={resetIntent} />
                 <Field label="Observaciones (opcional)">
                   <textarea
                     name="notes"

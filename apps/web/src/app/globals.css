@@ -289,6 +289,8 @@ select {
   min-height: 100dvh;
 }
 .sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 232px;
   flex: none;
   position: fixed;
@@ -1201,6 +1203,12 @@ select {
   font-size: 13px;
   white-space: nowrap;
 }
+.area-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+}
+.area-card h2 { overflow-wrap: anywhere; }
 .order-history-filters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

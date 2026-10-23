@@ -13,6 +13,7 @@ import {
 } from '../lib/client';
 import type { Board as BoardData, History, Order, Session } from '../lib/types';
 import { Dialog, Empty, Field, Icon, Loading, Notice, SectionHeading } from './ui';
+import { BaySelect } from './bay-select';
 
 const groups = [
   { key: 'waiting', name: 'En espera', states: ['RECEIVED', 'WAITING', 'ASSIGNED'] },
@@ -424,15 +425,15 @@ export function OrderDetail({
           </fieldset>
         </form>
       )}
-      {!closed && can(session, 'orders.assign') && moduleEnabled(session, 'employees') && (
+      {!closed && can(session, 'orders.assign') && (
         <form
           className="detail-section"
           onSubmit={async (event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             await mutate('/orders/' + current.id + '/assignment', {
-              assignedUserId: data.get('assignedUserId') || null,
-              bay: String(data.get('bay') ?? '').trim() || null,
+              assignedUserId: moduleEnabled(session, 'employees') ? data.get('assignedUserId') || null : current.assigned_user_id,
+              ...(data.get('bayId') === 'legacy' ? {} : { bayId: data.get('bayId') || null }),
               version: current.version,
             });
           }}
@@ -440,7 +441,7 @@ export function OrderDetail({
           <h3>Asignación de trabajo</h3>
           <Notice>{operators.error}</Notice>
           <fieldset key={current.version} disabled={busy || session.license.readOnly}>
-            <Field label="Empleado responsable">
+            {moduleEnabled(session, 'employees') && <Field label="Empleado responsable">
               <select name="assignedUserId" defaultValue={current.assigned_user_id ?? ''}>
                 <option value="">Sin asignar</option>
                 {operators.data?.map((person) => (
@@ -449,15 +450,8 @@ export function OrderDetail({
                   </option>
                 ))}
               </select>
-            </Field>
-            <Field label="Área o bahía (opcional)">
-              <input
-                name="bay"
-                defaultValue={current.bay ?? ''}
-                maxLength={120}
-                placeholder="Ej. Bahía 1"
-              />
-            </Field>
+            </Field>}
+            <BaySelect branchId={current.branch_id} currentId={current.bay_id} currentName={current.bay} />
             <button className="button secondary" disabled={busy || operators.loading}>
               Guardar asignación
             </button>

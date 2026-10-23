@@ -48,6 +48,17 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await page.getByLabel('Precio para Sedán', { exact: true }).fill('350.00');
   await page.getByRole('button', { name: 'Guardar servicio', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Lavado exterior', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Áreas de lavado', exact: true }).click();
+  await page.getByRole('button', { name: 'Nueva área', exact: true }).click();
+  await page.getByLabel('Nombre del área', { exact: true }).fill('Bahía 1');
+  const bayCreated = page.waitForResponse((r) => r.url().endsWith('/api/backend/bays') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Guardar área', exact: true }).click();
+  const bay = await (await bayCreated).json();
+  await expect(page.getByRole('heading', { name: 'Bahía 1', exact: true })).toBeVisible();
+  await page.screenshot({ path: '/tmp/cashwash-areas-desktop.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: '/tmp/cashwash-areas-mobile.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Equipo', exact: true }).click();
   await page.getByRole('button', { name: 'Nueva persona', exact: true }).click();
   await page.getByLabel('Nombre y apellido', { exact: true }).fill('Ana Lavadora');
@@ -66,6 +77,7 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await page.getByLabel('Marca (opcional)', { exact: true }).fill('Toyota');
   await page.getByLabel('Modelo (opcional)', { exact: true }).fill('Corolla');
   await page.getByRole('checkbox', { name: /Lavado exterior/ }).check();
+  await page.getByLabel('Área o bahía (opcional)', { exact: true }).selectOption(bay.id);
   const created = page.waitForResponse(
     (r) => r.url().endsWith('/api/backend/orders') && r.request().method() === 'POST',
   );
@@ -73,11 +85,13 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   const order = await (await created).json();
   expect(order.state).toBe('RECEIVED');
   expect(order.total_minor).toBe(35000);
+  expect(order.bay_id).toBe(bay.id);
+  expect(order.bay).toBe('Bahía 1');
   await expect(page.getByRole('dialog')).toBeVisible();
   await page
     .getByLabel('Empleado responsable', { exact: true })
     .selectOption({ label: 'Ana Lavadora' });
-  await page.getByLabel('Área o bahía (opcional)', { exact: true }).fill('Bahía 1');
+  await page.getByLabel('Área o bahía (opcional)', { exact: true }).selectOption(bay.id);
   let mutation = page.waitForResponse(
     (r) => r.url().endsWith('/assignment') && r.request().method() === 'PATCH',
   );
@@ -222,6 +236,12 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
     })
   ).json();
   expect(foreign.tenant.id).not.toBe(own.tenant.id);
+  await page.getByRole('button', { name: 'Áreas de lavado', exact: true }).click();
+  await expect(page.getByText('0 vehículo(s)', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Editar área Bahía 1', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Área activa', exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Guardar área', exact: true }).click();
+  await expect(page.getByText('Desactivada', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Control de empleados', exact: true }).click();
   await expect(

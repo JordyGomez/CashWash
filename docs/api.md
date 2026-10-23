@@ -50,12 +50,12 @@ Paginación en clientes, vehículos, servicios y órdenes: limit (1–100) y aft
 | PATCH /v1/services/:id | name, durationMinutes, prices, active, version; description opcional |
 | POST /v1/orders/quote | branchId, vehicleId, serviceIds → totalMinor calculado, líneas y currency |
 | GET /v1/operators | branchId obligatorio; devuelve id/nombre/sucursal de personal habilitado |
-| POST /v1/orders | branchId, vehicleId, serviceIds; assignedUserId, bay, notes, priority opcionales |
+| POST /v1/orders | branchId, vehicleId, serviceIds; assignedUserId, bayId, notes, priority opcionales; bay conserva compatibilidad por nombre registrado |
 | GET /v1/orders | branchId, state, plate, fromDate, throughDate y sort=id/recent opcionales; historial paginado autorizado |
 | GET /v1/orders/:id | Orden y líneas; importes sujetos a permiso |
 | GET /v1/orders/:id/history | Eventos y tiempos, con control de alcance sobre la orden |
 | PATCH /v1/orders/:id/state | state, version, note opcional; motivo requerido para cancelar |
-| PATCH /v1/orders/:id/assignment | assignedUserId nullable, version, bay opcional |
+| PATCH /v1/orders/:id/assignment | assignedUserId nullable, version, bayId nullable opcional; omitir ubicación la conserva |
 | GET /v1/board | branchId/state/limit opcionales; snapshot de activas, prioridad y conteos |
 | GET /v1/workflow | Etapas habilitadas y versión |
 | PATCH /v1/workflow | states, version; conserva etapas esenciales y estados utilizados |
@@ -72,6 +72,13 @@ No existen aún contratos para facturas fiscales, pagos integrados, soporte o pu
 
 La web utiliza rutas del mismo origen: POST /api/auth/login crea la cookie HttpOnly sin devolver token, POST /api/auth/logout revoca la sesión, y /api/backend/* media una lista cerrada de contratos. No exponer CASHWASH_API_ORIGIN al navegador. El contexto propio no exige tenant.read; las rutas de negocio conservan sus permisos y RLS.
 
+
+## Áreas de lavado 0.8
+
+- GET /v1/bays: branchId obligatorio; includeInactive=true, limit 1–500 (100 predeterminado), after UUID opcionales. Devuelve página con nombre, capacidad, active, version y occupied de órdenes no terminales. Requiere orders.read y además workflow.write/orders.create/orders.assign. Respeta sucursal y RLS.
+- POST /v1/bays: workflow.write; branchId, name, capacity opcional (1–1000, predeterminado 1). Máximo 500 activas por sucursal. Respuesta 201 y auditoría.
+- PATCH /v1/bays/:id: workflow.write; name, capacity, active, version. STALE_VERSION si hubo edición concurrente; BAY_IN_USE si se intenta desactivar ocupada o reducir demasiado su capacidad. Conserva órdenes e historial.
+- POST /v1/orders y PATCH /v1/orders/:id/assignment aceptan bayId nullable, con control atómico de capacidad. BAY_FULL/BAY_INACTIVE responden 409. El nombre registrado por bay sigue admitido; no combinar ambos identificadores. Omitir ubicación en assignment conserva la actual. Un empleado existente puede conservarse al mover de área aunque el módulo empleados esté desactivado; una asignación nueva sigue exigiendo el módulo.
 
 ## Caja y cobros manuales
 

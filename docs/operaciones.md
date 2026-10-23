@@ -1,4 +1,4 @@
-# Operación de lavado — web y API 0.7
+# Operación de lavado — web y API 0.8
 
 Flujo verificado: cliente opcional → vehículo → servicios de su sucursal/categoría → cotización del servidor → recepción → asignación opcional → trabajo → listo → entrega. La web implementa este flujo sobre la API real. Los cobros manuales se registran separadamente en Caja y cobros; la emisión fiscal está pendiente. Entregar una orden no confirma que haya sido pagada.
 
@@ -23,6 +23,16 @@ Los estados predeterminados son recibido, espera, asignado, exterior, interior, 
 El dueño puede reducir el flujo visible, conservando recepción, trabajo, listo y estados terminales. No puede retirar estados utilizados por órdenes actuales. Los códigos y su orden siguen cerrados en esta versión: crear etiquetas/estados arbitrarios está pendiente.
 
 Cada cambio exige version; una escritura simultánea obsoleta recibe 409. El historial conserva actor, sucursal, instante, antes/después, versión y segundos desde el último cambio de estado. Asignar o cambiar bahía no reinicia ese reloj. El historial y líneas no se pueden actualizar/eliminar con el rol runtime.
+
+## Áreas de lavado
+
+El menú Áreas de lavado permite crear, renombrar, ampliar capacidad y desactivar las áreas de la sucursal de trabajo. La gestión requiere workflow.write; la lectura del catálogo exige orders.read y permiso para recibir/asignar o configurar el flujo. Cada nombre es único en su sucursal, sin distinguir mayúsculas. Los lavadores no consultan el catálogo global; ven el área de sus órdenes asignadas.
+
+Recepción y asignación eligen un área registrada mediante bayId, o dejan el vehículo sin área. La capacidad cuenta órdenes no entregadas/canceladas. Se reserva desde recepción/asignación hasta entrega, cancelación o cambio de área; READY todavía ocupa plaza. La API bloquea el área y verifica capacidad dentro de la transacción, incluso ante solicitudes simultáneas. Un reintento idempotente devuelve la recepción original sin otra reserva. Los nombres guardados en órdenes anteriores no cambian al renombrar el catálogo.
+
+No se desactiva un área ocupada ni se reduce su capacidad por debajo de la ocupación. Las ediciones exigen versión y generan auditoría; no existe eliminación de áreas. Hasta 500 áreas activas por sucursal y capacidad configurable de 1 a 1000 vehículos. El catálogo se pagina; los selectores consultan las activas. La ocupación se actualiza cada 15 segundos y se vuelve a comprobar al guardar.
+
+La migración 006 agrupa las ubicaciones de texto existentes por empresa/sucursal, conserva sus nombres históricos y asigna capacidad suficiente para las órdenes activas heredadas. No altera precios, estados, versiones, idempotencia ni historial. Las áreas funcionan sin el módulo de empleados; una actualización que omite bay/bayId conserva la ubicación existente. Los clientes anteriores pueden enviar un nombre registrado mediante bay, sin combinarlo con bayId.
 
 ## Tablero
 

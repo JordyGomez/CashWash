@@ -37,3 +37,7 @@ Las seis tablas usan FORCE RLS y claves compuestas de empresa/sucursal. Recibos 
 Contactos autorizados adicionales, inspecciones, fotos, paquetes, promociones y fiscalidad de las líneas. Facturas y pagos seguirán separados de las órdenes. Sucursal en caja, terminal e inventario. Referencias empresariales compuestas con tenant_id. Dinero en unidades menores enteras o NUMERIC, nunca coma flotante.
 
 Facturas: restricciones únicas por tenant/tipo/secuencia, inmutabilidad y notas de corrección. Pagos: intención idempotente, evidencia del proveedor, estados no ambiguos y libro de eventos. La implementación de estas garantías pertenece a las fases 3–7; los cobros manuales internos existen desde 0.4; la fiscalidad y los pagos integrados siguen pendientes.
+
+## Áreas de lavado 0.8
+
+wash_bays es un recurso por empresa/sucursal con nombre único sin distinguir mayúsculas, capacidad positiva, active y version. Usa FORCE RLS y referencias compuestas; runtime no puede eliminar áreas. wash_orders.bay_id referencia empresa/sucursal/área, mientras bay conserva el texto histórico. Las reservas se cuentan desde órdenes no terminales y se verifican bajo bloqueo transaccional. El catálogo y la asignación generan auditoría. La migración 006 conserva datos anteriores y agrupa ubicaciones antiguas sin modificar snapshots de órdenes.

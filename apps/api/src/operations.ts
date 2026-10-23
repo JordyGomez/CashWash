@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from './database.js';
 import type { Audit, Context, TenantAction } from './context.js';
 import { HttpError, requireValue } from './errors.js';
+import { registerBays, selectBay } from './bays.js';
 import { canTransition, defaultWorkflow, vehicleCategories, washStates, workingStates, type WashState } from '../../../packages/shared/src/operations.js';
 
 const uuid = z.string().uuid(), label = z.string().trim().min(1).max(120);
@@ -14,15 +15,16 @@ const category = z.enum(vehicleCategories);
 const prices = z.array(z.object({ category, amountMinor: z.number().int().min(0).max(100000000) }).strict()).min(1).max(vehicleCategories.length).refine((rows) => new Set(rows.map((r) => r.category)).size === rows.length, 'No repitas categorías');
 const serviceSchema = z.object({ branchId: uuid, name: label, description: z.string().trim().max(1000).default(''), durationMinutes: z.number().int().min(1).max(1440), prices }).strict();
 const quoteSchema = z.object({ branchId: uuid, vehicleId: uuid, serviceIds: z.array(uuid).min(1).max(20).refine((values) => new Set(values).size === values.length, 'No repitas servicios') }).strict();
-const orderSchema = quoteSchema.extend({ assignedUserId: uuid.nullable().default(null), bay: optionalLabel, notes: z.string().trim().max(2000).default(''), priority: z.boolean().default(false) });
+const orderSchema = quoteSchema.extend({ assignedUserId: uuid.nullable().default(null), bay: optionalLabel, notes: z.string().trim().max(2000).default(''), priority: z.boolean().default(false), bayId: uuid.nullable().optional() }).refine((v) => !v.bay || !v.bayId, 'Selecciona un área por ID o nombre, sin combinar ambos');
 const pageSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), after: uuid.optional() });
-type Order = Record<string, unknown> & { id: string; branch_id: string; assigned_user_id: string | null; state: WashState; version: number; updated_at: string | Date; state_changed_at: string | Date; request_hash: string; bay: string | null };
+type Order = Record<string, unknown> & { id: string; branch_id: string; assigned_user_id: string | null; state: WashState; version: number; updated_at: string | Date; state_changed_at: string | Date; request_hash: string; bay: string | null; bay_id: string | null };
 const canSeeAll = (c: Context) => c.permissions.some((p) => ['orders.create', 'orders.assign', 'orders.deliver'].includes(p));
 function page<T extends { id: unknown }>(items: T[], limit: number) {
   const hasMore = items.length > limit, visible = items.slice(0, limit);
   return { items: visible, hasMore, nextCursor: hasMore ? visible.at(-1)!.id : null };
 }
 export function registerOperations(app: FastifyInstance, tenantAction: TenantAction, audit: Audit) {
+  registerBays(app, tenantAction, audit);
   async function branch(sql: Sql, c: Context, branchId: string) {
     if (c.user.branch_id && c.user.branch_id !== branchId) throw new HttpError(404, 'NOT_FOUND', 'Sucursal no disponible');
     requireValue((await sql.query('SELECT id FROM branches WHERE id=$1', [branchId]))[0]);
@@ -142,7 +144,8 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
       await assignee(sql, c, b.assignedUserId, b.branchId);
       const active = await sql.query("SELECT id FROM wash_orders WHERE vehicle_id=$1 AND state NOT IN ('DELIVERED','CANCELLED')", [b.vehicleId]);
       if (active.length) throw new HttpError(409, 'VEHICLE_ALREADY_ACTIVE', 'Este vehículo ya tiene una orden activa');
-      const order = (await sql.query<Order>("INSERT INTO wash_orders(id,tenant_id,branch_id,vehicle_id,customer_id,assigned_user_id,state,bay,notes,priority,total_minor,idempotency_key,request_hash) VALUES ($1,$2,$3,$4,$5,$6,'RECEIVED',$7,$8,$9,$10,$11,$12) RETURNING *", [randomUUID(), c.user.tenant_id, b.branchId, b.vehicleId, quoted.customerId, b.assignedUserId, b.bay, b.notes, b.priority, quoted.totalMinor, key, hash]))[0]!;
+      const selectedBay = await selectBay(sql, b.branchId, { id: b.bayId, name: b.bay });
+      const order = (await sql.query<Order>("INSERT INTO wash_orders(id,tenant_id,branch_id,vehicle_id,customer_id,assigned_user_id,state,bay,notes,priority,total_minor,idempotency_key,request_hash,bay_id) VALUES ($1,$2,$3,$4,$5,$6,'RECEIVED',$7,$8,$9,$10,$11,$12,$13) RETURNING *", [randomUUID(), c.user.tenant_id, b.branchId, b.vehicleId, quoted.customerId, b.assignedUserId, selectedBay.name, b.notes, b.priority, quoted.totalMinor, key, hash, selectedBay.id]))[0]!;
       for (const line of quoted.lines) await sql.query('INSERT INTO wash_order_lines(id,tenant_id,order_id,service_id,name,duration_minutes,amount_minor) VALUES ($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), c.user.tenant_id, order.id, line.id, line.name, line.duration_minutes, line.amount_minor]);
       await history(sql, c, order, 'CREATED', null);
       return viewOrder(sql, c, await scopedOrder(sql, c, order.id));
@@ -224,14 +227,17 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
     return viewOrder(sql, c, await scopedOrder(sql, c, order.id));
   }));
   app.patch('/v1/orders/:id/assignment', (request) => tenantAction(request, 'orders.assign', true, async (sql, c) => {
-    const b = z.object({ assignedUserId: uuid.nullable(), bay: optionalLabel, version: z.number().int().positive() }).strict().parse(request.body);
+    const b = z.object({ assignedUserId: uuid.nullable(), bay: label.nullable().optional(), version: z.number().int().positive(), bayId: uuid.nullable().optional() }).strict().refine((v) => v.bay === undefined || v.bayId === undefined, 'Selecciona un área por ID o nombre, sin combinar ambos').parse(request.body);
     const before = await scopedOrder(sql, c, uuid.parse((request.params as { id: string }).id));
     if (['DELIVERED','CANCELLED'].includes(before.state)) throw new HttpError(409, 'ORDER_CLOSED', 'No se modifica una orden cerrada');
     if (before.version !== b.version) throw new HttpError(409, 'STALE_VERSION', 'La orden cambió; vuelve a cargarla');
     if (before.state === 'ASSIGNED' && !b.assignedUserId) throw new HttpError(409, 'ASSIGNEE_REQUIRED', 'No retires el empleado de una orden en estado asignado');
-    await assignee(sql, c, b.assignedUserId, before.branch_id);
-    const row = requireValue((await sql.query<Order>('UPDATE wash_orders SET assigned_user_id=$1,bay=$2,version=version+1,updated_at=now() WHERE id=$3 AND version=$4 RETURNING *', [b.assignedUserId, b.bay, before.id, b.version]))[0], 409, 'STALE_VERSION');
-    await history(sql, c, row, 'ASSIGNED', before, { beforeUserId: before.assigned_user_id, assignedUserId: b.assignedUserId, beforeBay: before.bay, bay: b.bay });
+    if (b.assignedUserId !== before.assigned_user_id) await assignee(sql, c, b.assignedUserId, before.branch_id);
+    const selectedBay = b.bayId === undefined && b.bay === undefined
+      ? { id: before.bay_id, name: before.bay }
+      : await selectBay(sql, before.branch_id, { id: b.bayId, name: b.bay }, before);
+    const row = requireValue((await sql.query<Order>('UPDATE wash_orders SET assigned_user_id=$1,bay=$2,bay_id=$5,version=version+1,updated_at=now() WHERE id=$3 AND version=$4 RETURNING *', [b.assignedUserId, selectedBay.name, before.id, b.version, selectedBay.id]))[0], 409, 'STALE_VERSION');
+    await history(sql, c, row, 'ASSIGNED', before, { beforeUserId: before.assigned_user_id, assignedUserId: b.assignedUserId, beforeBay: before.bay, bay: selectedBay.name, beforeBayId: before.bay_id, bayId: selectedBay.id });
     return viewOrder(sql, c, await scopedOrder(sql, c, row.id));
   }));
   app.get('/v1/workflow', (request) => tenantAction(request, 'orders.read', false, (sql) => workflow(sql)));

@@ -97,6 +97,7 @@ test('operaciones de lavado: precio histórico, estados, permisos y concurrencia
     assert.equal((await call('GET', '/v1/orders/' + orderId, workerToken)).statusCode, 404, 'El lavador no ve órdenes sin asignación');
     assert.equal((await call('PATCH', '/v1/orders/' + orderId + '/assignment', a.token, { assignedUserId: b.userId, version: 1 })).statusCode, 404);
     await db.tx((sql) => sql.query("UPDATE wash_orders SET state_changed_at=now()-interval '5 minutes' WHERE id=$1", [orderId]), a.tenantId);
+    assert.equal((await call('POST', '/v1/bays', a.token, { branchId: a.branchId, name: 'Bahía 1' })).statusCode, 201);
     const result = await call('PATCH', '/v1/orders/' + orderId + '/assignment', a.token, { assignedUserId: workerId, bay: 'Bahía 1', version: 1 });
     assert.equal(result.statusCode, 200, result.body); assert.equal(result.json().version, 2);
     assert.equal((await call('GET', '/v1/operators?branchId=' + a.branchId, a.token)).json().some((u: { id: string }) => u.id === workerId), true);
