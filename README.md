@@ -35,7 +35,7 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Configuración empresarial con versión, aislamiento RLS, auditoría inmutable para el rol de ejecución.
 - Consulta de licencias, restricciones por vencimiento, suspensión y reactivación administrativa auditada.
 - Registro de módulos con dependencias y diferencias entre contratación, implementación y activación.
-- Activación web privada de fundadores con contraseña propia, TOTP obligatorio y secreto cifrado; panel `/superadmin` para empresas, licencias e invitaciones.
+- Superadmins fundadores con aprovisionamiento privado, TOTP obligatorio, secreto cifrado y cambio inicial de contraseña; panel `/superadmin` para empresas, licencias e invitaciones.
 - Clientes rápidos, vehículos con placa opcional y búsqueda por placa normalizada.
 - Servicios por sucursal, precios por categoría y cotización calculada en el servidor.
 - Recepción idempotente, prevención de órdenes activas duplicadas y precios históricos.

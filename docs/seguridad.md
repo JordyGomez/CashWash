@@ -4,7 +4,7 @@ Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas 
 
 Las cuentas de empleados reciben contraseñas aleatorias individuales, se muestran una sola vez en respuesta no cacheable y deben cambiarse. El reset requiere permisos, alcance de sucursal y dominio del rol objetivo; revoca todas las sesiones.
 
-Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña aleatoria, cambio inicial obligatorio y TOTP. Se rechaza reutilizar el mismo paso TOTP. El secreto se cifra mediante AES-256-GCM con MFA_ENCRYPTION_KEY. No hay cuentas automáticas, contraseñas predeterminadas ni rutas secretas. La activación web de los fundadores requiere una invitación privada emitida por el operador, una contraseña propia y la confirmación de TOTP; no concede privilegios por conocer un correo fundador.
+Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña inicial configurada privadamente, cambio inicial obligatorio y TOTP. Se rechaza reutilizar el mismo paso TOTP. El secreto se cifra mediante AES-256-GCM con MFA_ENCRYPTION_KEY. No hay cuentas automáticas, contraseñas iniciales incorporadas al código ni rutas secretas. La activación web de los fundadores requiere una invitación privada emitida por el operador, una contraseña propia y la confirmación de TOTP; no concede privilegios por conocer un correo fundador.
 
 La API recibe tokens por Authorization y no expone CORS permisivo. El navegador accede mediante el BFF de Next.js: cookie HttpOnly, SameSite=Lax, ocho horas y Secure cuando WEB_ORIGIN usa HTTPS. No se devuelven tokens al JavaScript ni se guardan en localStorage. Las escrituras exigen Origin exacto, contenido JSON y hasta 32 KiB; se rechaza Sec-Fetch-Site=cross-site. Las rutas del proxy tienen una lista cerrada y el Authorization del navegador se ignora. Respuestas privadas no cacheables y revocación al cerrar/cambiar contraseña. El despliegue público debe usar HTTPS y un origen explícito.
 
@@ -16,7 +16,15 @@ El operador emite una invitación mediante `npm run admin:invite -- correo-funda
 
 Abrir `/superadmin/activar`, introducir el correo y código privado, añadir manualmente la clave TOTP a un autenticador y elegir una contraseña de al menos 15 caracteres. Confirmar con un código TOTP válido dentro de 10 minutos. La invitación caduca en 48 horas y se consume transaccionalmente una sola vez. El servidor cifra la clave TOTP, guarda únicamente hashes de invitación/challenge y sesión, y nunca devuelve la sesión al JavaScript del navegador. La contraseña elegida durante la activación sustituye la entrega de una contraseña temporal. El login posterior requiere contraseña y TOTP.
 
-En el despliegue actual, las invitaciones iniciales se entregan mediante las variables privadas de Vercel `CASHWASH_FOUNDER_INVITE_JORDY` y `CASHWASH_FOUNDER_INVITE_YORDI`. Los fundadores las obtienen en el panel de su equipo y las usan en el formulario; nunca se incluyen en Git, variables NEXT_PUBLIC, enlaces, logs ni mensajes de chat. La aplicación no usa esas variables como un bypass: solo admite la invitación persistida, vigente y sin consumir. Se pueden retirar del gestor después de activarlas; no restablecen una cuenta ni omiten MFA.
+## Cuentas fundadoras del despliegue actual
+
+Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas requieren TOTP y cambio de contraseña obligatorio. El cambio debe cumplir la política de 15 a 128 caracteres y revoca las sesiones existentes.
+
+Para el primer acceso, cada fundador obtiene la clave TOTP correspondiente en las variables privadas de Vercel: `CASHWASH_FOUNDER_TOTP_JORDY` o `CASHWASH_FOUNDER_TOTP_YORDI`. Debe añadirla como cuenta manual basada en tiempo en su autenticador y abrir `/superadmin` con su correo, contraseña inicial y el código de seis dígitos. La clave de configuración TOTP es distinta del código temporal que se introduce al iniciar sesión. Al cambiar la contraseña, volver a entrar con un código nuevo del autenticador.
+
+Las invitaciones iniciales anteriores se revocaron y sus variables `CASHWASH_FOUNDER_INVITE_*` se retiraron. Estas cuentas ya existentes usan el login normal, no `/superadmin/activar`. La herramienta de invitación continúa disponible para aprovisionamientos futuros y nunca restablece una cuenta existente.
+
+Las claves TOTP y contraseñas se mantienen fuera de mensajes, logs, enlaces y variables NEXT_PUBLIC. La contraseña inicial por sí sola no permite iniciar una sesión sin MFA. Las sesiones con cambio de contraseña pendiente no pueden emitir invitaciones ni administrar licencias.
 
 ## Aprovisionamiento por terminal del fundador
 
