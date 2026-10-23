@@ -161,26 +161,12 @@ export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean }
     return <main className="standalone"><section className="surface narrow"><h1>Acceso exclusivo de LosYordis</h1><p>Tu cuenta pertenece a una empresa. Utiliza el panel de tu negocio.</p><a href="/">Ir a mi empresa</a><button className="button secondary" onClick={logout}>Cerrar sesión</button></section></main>;
   if (me.mustChangePassword || me.platformAdmin)
     return (
-      <main className="standalone">
-        <header>
-          <div className="brand">
-            <span className="brand-mark">
-              <Icon name="car" />
-            </span>
-            {branding.productName}
-          </div>
-          <button className="button secondary" onClick={logout}>
-            <Icon name="logout" />
-            Cerrar sesión
-          </button>
-        </header>
-        <Notice>{message}</Notice>
-        {me.mustChangePassword ? (
-          <PasswordForm forced onChanged={passwordChanged} />
-        ) : (
-          <PlatformAdmin />
-        )}
-      </main>
+      <AdministrativeWorkspace
+        me={me}
+        logout={logout}
+        message={message}
+        onPasswordChanged={passwordChanged}
+      />
     );
   return (
     <Workspace
@@ -191,6 +177,62 @@ export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean }
       onPasswordChanged={passwordChanged}
       message={message}
     />
+  );
+}
+function AdministrativeWorkspace({
+  me,
+  logout,
+  message,
+  onPasswordChanged,
+}: {
+  me: Me;
+  logout: () => Promise<void>;
+  message: string;
+  onPasswordChanged: () => void;
+}) {
+  const [showWorld, setShowWorld] = useState(false);
+  return (
+    <main className="standalone">
+      <header>
+        <div className="brand">
+          <span className="brand-mark">
+            <Icon name="car" />
+          </span>
+          {branding.productName}
+        </div>
+        <div className="standalone-actions">
+          {me.platformAdmin && !me.mustChangePassword && (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setShowWorld((value) => !value)}
+            >
+              <Icon name={showWorld ? 'arrow' : 'world'} />
+              {showWorld ? 'Volver al superadmin' : 'Mundo CashWash'}
+            </button>
+          )}
+          <button className="button secondary" onClick={logout}>
+            <Icon name="logout" />
+            Cerrar sesión
+          </button>
+        </div>
+      </header>
+      <Notice>{message}</Notice>
+      {me.mustChangePassword ? (
+        <PasswordForm forced onChanged={onPasswordChanged} />
+      ) : (
+        <>
+          <div hidden={showWorld}>
+            <PlatformAdmin />
+          </div>
+          {showWorld && (
+            <div className="platform-world">
+              <CashWashWorld destinations={[]} onNavigate={() => setShowWorld(false)} />
+            </div>
+          )}
+        </>
+      )}
+    </main>
   );
 }
 function Workspace({

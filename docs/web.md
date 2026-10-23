@@ -38,7 +38,7 @@ En 0.8, el propietario configura Áreas de lavado desde el menú de su sucursal:
 
 ## Mundo CashWash · Isla Turquesa
 
-El menú ofrece una visita opcional a una isla 3D original de la marca, con recepción, túnel de lavado, vehículos, palmeras y Nilo, su mascota. Los controles permiten girar la vista, restablecerla, elegir día/noche y pausar. Los accesos a Recepción, Operación y Caja respetan los permisos y módulos de cada sesión. Operación sigue siendo la vista inicial.
+El menú ofrece una visita opcional a una isla 3D original de la marca, con recepción, túnel de lavado, vehículos, palmeras y Nilo, su mascota. Los fundadores también pueden abrirla desde el botón Mundo CashWash de la cabecera del superadmin; «Volver al superadmin» conserva cualquier formulario en curso. Los controles permiten girar la vista, restablecerla, elegir día/noche y pausar. Los accesos a Recepción, Operación y Caja respetan los permisos y módulos de cada sesión. Operación sigue siendo la vista inicial.
 
 La miniatura es artística: sus vehículos y edificios no representan órdenes ni ocupación real de una sucursal. No realiza escrituras ni añade consultas a la API. Está construida con geometría CSS, sin modelos, texturas, bibliotecas 3D ni servicios externos. El panel completo se carga al abrirlo; al salir se desmonta. Sus animaciones se pausan al ocultar la pestaña o salir de pantalla, y la preferencia del dispositivo de movimiento reducido las desactiva por completo. La pausa manual se conserva al volver. Si el almacenamiento está bloqueado, la pausa sigue funcionando durante la visita.
 
