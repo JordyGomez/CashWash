@@ -6,7 +6,7 @@ Interfaz española en blanco y turquesa, con tema oscuro opcional y adaptación 
 
 Desde la raíz, npm ci y npm run dev. En otra terminal, npm run dev:web. La API utiliza el puerto 3001 y la web el 3000, ambos en loopback. npm run build compila ambos; después pueden ejecutarse npm start y npm run start --workspace=@cashwash/web en terminales separadas. No iniciar dos API sobre el mismo directorio PGlite.
 
-WEB_ORIGIN es el origen exacto esperado en las escrituras del navegador; por defecto utiliza HTTP loopback. CASHWASH_API_ORIGIN es la ubicación interna de la API, exclusivamente del servidor. Exportar estas variables en el proceso Next.js; no usar NEXT_PUBLIC. Al publicar, WEB_ORIGIN debe ser HTTPS, servir todo el frontend/BFF en ese origen y mantener la API en una red interna. Los puertos de prueba 3100/3101 son independientes.
+WEB_ORIGIN es el origen exacto esperado en las escrituras del navegador; en local utiliza HTTP loopback. CASHWASH_API_ORIGIN es la ubicación interna de una API separada, exclusivamente del servidor. Exportar estas variables en el proceso Next.js; no usar NEXT_PUBLIC. Al publicar, el origen debe ser HTTPS, servir todo el frontend/BFF en ese origen y mantener la API fuera del acceso público directo. En Vercel, sin CASHWASH_API_ORIGIN, se integra la API en la función y se obtiene el origen de las variables del despliegue; ver [despliegue](despliegue.md#vercel). Los puertos de prueba 3100/3101 son independientes.
 
 ## Uso
 

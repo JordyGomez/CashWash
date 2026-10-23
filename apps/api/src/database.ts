@@ -1,4 +1,3 @@
-import { PGlite } from '@electric-sql/pglite';
 import pg from 'pg';
 import { readFile } from 'node:fs/promises';
 
@@ -62,6 +61,7 @@ export async function connectDatabase(options: { url?: string; dataDir?: string;
       close: () => pool.end(),
     };
   }
+  const { PGlite } = await import('@electric-sql/pglite');
   const embedded = new PGlite(options.dataDir);
   await embedded.waitReady;
   await embedded.transaction(async (t) => {

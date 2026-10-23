@@ -21,6 +21,7 @@ La API escucha en loopback, puerto 3001, y Next.js en el 3000. La web usa un BFF
 npm run check
 npm run test:postgres
 npm run test:web
+npm run test:vercel
 ~~~
 
 El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales aleatorias, ejecuta las pruebas con un rol sin privilegios de bypass y elimina el contenedor. No usar una base con datos reales para pruebas. Las pruebas web requieren el build y Chromium: usan el ejecutable del sistema si existe; en otro caso instalarlo con npx playwright install chromium. Inician sus propios servidores y una base temporal, separados del desarrollo.
@@ -63,3 +64,5 @@ Los módulos todavía no implementados no pueden activarse. Una orden y su impor
 - [Colaboración](CONTRIBUTING.md)
 
 La marca del producto está centralizada en packages/config/src/branding.ts. No se despliega a producción mediante estos comandos.
+
+El despliegue en Vercel usa `apps/web` como raíz y PostgreSQL persistente; ver [configuración de producción](docs/despliegue.md#vercel). La salud de la web y su API se comprueba en `/api/health`.

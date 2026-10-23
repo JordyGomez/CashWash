@@ -2,11 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const sessionCookie = 'cashwash_session';
 export function webOrigin() {
-  const value = new URL(process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3000');
+  const vercelHost = process.env.VERCEL_ENV === 'production'
+    ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+    : process.env.VERCEL_URL;
+  const value = new URL(
+    process.env.WEB_ORIGIN ?? (vercelHost ? 'https://' + vercelHost : 'http://127.0.0.1:3000'),
+  );
   if (
     !['http:', 'https:'].includes(value.protocol) ||
     value.pathname !== '/' ||
     value.search ||
+    value.hash ||
     value.username ||
     value.password
   )
@@ -58,6 +64,36 @@ export async function upstream(
   path: string,
   options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
 ) {
+  return apiRequest('/v1/' + path, options);
+}
+export async function apiRequest(
+  path: string,
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
+) {
+  const headers = {
+    ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
+    ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
+    ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
+  };
+  if (process.env.VERCEL === '1' && !process.env.CASHWASH_API_ORIGIN) {
+    const { serverlessApp } = await import('../../../api/src/serverless');
+    const app = await serverlessApp();
+    const result = await app.inject({
+      method: options.method as 'GET' | 'POST' | 'PATCH' | undefined,
+      url: path,
+      headers,
+      payload: options.body,
+    });
+    return new Response(result.statusCode === 204 ? null : result.body, {
+      status: result.statusCode,
+      headers: {
+        'content-type': 'application/json',
+        ...(result.headers['idempotent-replayed']
+          ? { 'idempotent-replayed': String(result.headers['idempotent-replayed']) }
+          : {}),
+      },
+    });
+  }
   const origin = new URL(process.env.CASHWASH_API_ORIGIN ?? 'http://127.0.0.1:3001');
   if (
     !['http:', 'https:'].includes(origin.protocol) ||
@@ -66,13 +102,9 @@ export async function upstream(
     origin.pathname !== '/'
   )
     throw new Error('Origen API no válido');
-  return fetch(origin.origin + '/v1/' + path, {
+  return fetch(origin.origin + path, {
     method: options.method ?? 'GET',
-    headers: {
-      ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
-      ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
-      ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
-    },
+    headers,
     body: options.body,
     redirect: 'error',
     cache: 'no-store',

@@ -1,6 +1,22 @@
-# Desarrollo y preparación del despliegue
+# Desarrollo y despliegue
 
-No se ha realizado ningún despliegue de producción. Publicar código en main no publica un SaaS.
+## Vercel
+
+El proyecto `los-yordis/cash-wash` usa Next.js, Node 24 y Root Directory `apps/web`, con acceso a archivos fuera de esa carpeta. `apps/web/vercel.json` instala desde la raíz del monorepo con `npm ci --include=dev`: TypeScript, los tipos de Node y las dependencias de la API son necesarios durante el build. El comando de build se ejecuta en `apps/web`.
+
+En Vercel, sin `CASHWASH_API_ORIGIN`, el BFF ejecuta Fastify dentro de la función Node mediante `inject`, sin abrir otro puerto. Reutiliza una instancia y un pool PostgreSQL por proceso caliente. No se usa PGlite en producción. Si existe una API externa, puede configurarse su origen HTTPS mediante `CASHWASH_API_ORIGIN`.
+
+Variables privadas obligatorias en Production:
+
+- `DATABASE_URL`: conexión PostgreSQL del rol `cashwash_runtime`, sin propiedad de tablas, SUPERUSER ni BYPASSRLS. Usar la conexión con pool del proveedor para funciones concurrentes.
+- `MFA_ENCRYPTION_KEY`: 32 bytes aleatorios en hexadecimal, estable entre despliegues. Conservarla en el gestor de secretos; cambiarla sin migrar los secretos MFA impide descifrarlos.
+- `WEB_ORIGIN`: opcional si se usa el dominio principal de Vercel; obligatorio para un dominio personalizado distinto. Debe ser el origen HTTPS exacto. En Preview se toma `VERCEL_URL`; en Production, `VERCEL_PROJECT_PRODUCTION_URL`. Nunca se confía en Host para autorizar escrituras.
+
+El proyecto utiliza Neon Free en `iad1`. Sus variables con prefijo `CASHWASH_DB_` corresponden al aprovisionamiento del proveedor; `DATABASE_URL` usa credenciales separadas de runtime. La conexión propietaria se usa únicamente para aplicar las migraciones y `runtime-grants.sql`, nunca como conexión de la API. No ejecutar migraciones durante el build ni cada invocación. Las variables de producción no se comparten con Preview: antes de desplegar un preview funcional, conectar una base independiente y configurar su propia clave MFA.
+
+Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=3`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
+
+`npm run test:vercel`, después del build y con Docker, inicia Next.js con la API integrada y PostgreSQL efímero. Verifica salud real, registro, origen HTTPS de Preview, cookie Secure/HttpOnly, sesión y revocación sin publicar datos de prueba.
 
 ## Local
 
@@ -23,7 +39,7 @@ Aplicar apps/api/sql/runtime-grants.sql con el propietario de migraciones, tambi
 
 En producción se requieren NODE_ENV=production, DATABASE_URL y MFA_ENCRYPTION_KEY (32 bytes aleatorios en hex). El arranque rechaza PGlite y roles SQL SUPERUSER/BYPASSRLS. El aprovisionamiento de fundadores se realiza expresamente en una terminal privada, con TOTP y cambio inicial obligatorio.
 
-La web necesita WEB_ORIGIN con el origen HTTPS público exacto y CASHWASH_API_ORIGIN con el origen interno de la API (solo servidor). Exportar variables en los procesos correspondientes; ver docs/web.md. El proxy HTTPS debe conservar Origin, no cachear rutas privadas y mantener la API fuera del acceso público directo. Next.js y la API tienen políticas NODE_ENV independientes: next start usa su build de producción; la API de desarrollo local sigue con PGlite sin NODE_ENV=production.
+Con procesos separados, la web necesita WEB_ORIGIN con el origen HTTPS público exacto y CASHWASH_API_ORIGIN con el origen interno de la API (solo servidor). Exportar variables en los procesos correspondientes; ver docs/web.md. El proxy HTTPS debe conservar Origin, no cachear rutas privadas y mantener la API fuera del acceso público directo. En Vercel se utiliza la configuración de la primera sección. Next.js y la API tienen políticas NODE_ENV independientes: next start usa su build de producción; la API de desarrollo local sigue con PGlite sin NODE_ENV=production.
 
 Antes de exposición pública: revisar los pendientes de seguridad y autenticación; configurar HTTPS/reverse proxy y límites distribuidos; definir backups cifrados, restauración, monitoreo, retención y rotación. Esta versión de plataforma no satisface todavía esos requisitos comerciales.
 

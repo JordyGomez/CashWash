@@ -11,5 +11,6 @@ coverage/
 *.tsbuildinfo
 playwright-report/
 test-results/
+.vercel/
 
 apps/web/next-env.d.ts

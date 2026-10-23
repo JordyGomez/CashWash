@@ -2,6 +2,12 @@ const nextConfig = {
   transpilePackages: ['@cashwash/shared', '@cashwash/config'],
   poweredByHeader: false,
   experimental: { cpus: 2 },
+  serverExternalPackages: ['@node-rs/argon2', 'pg', '@electric-sql/pglite'],
+  webpack(config) {
+    // La API usa importaciones NodeNext .js cuyo origen es TypeScript.
+    config.resolve.extensionAlias = { ...config.resolve.extensionAlias, '.js': ['.ts', '.js'] };
+    return config;
+  },
   async headers() {
     return [
       {
