@@ -34,7 +34,7 @@ Fase 4 no se declara completa: faltan productos, impuestos/fiscal, políticas de
 
 1. Obtener documentación oficial legible de DGII/CardNET y completar investigación con evidencia; revisar arquitectura y modelo con ambos responsables. AZUL ya ofrece información comercial accesible, pero no se obtuvo contrato de integración.
 2. Completar invitaciones, recuperación segura, MFA enrollment/recovery, revisión de identidad global y protección distribuida del acceso. Ampliar la interfaz sobre los contratos existentes y validar accesibilidad con usuarios.
-3. Fase 3 restante: bahías y equipos configurables, precios/paquetes avanzados, consulta web del histórico completo y outbox/eventos por tenant. Los contratos base de clientes, catálogo y órdenes ya están implementados.
+3. Fase 3 restante: bahías y equipos configurables, precios/paquetes avanzados y outbox/eventos por tenant. Los contratos base de clientes, catálogo, órdenes y consulta web del histórico completo ya están implementados.
 4. Fase 4 restante: productos y precios avanzados, políticas de descuento configurables, reembolsos parciales, crédito comercial, propinas y exportaciones/reportes contables. Caja, cobros manuales, recibos y arqueo ya están implementados.
 5. Fase 5: inventario operativo/comercial, bebidas, membresías, reservas, inspecciones y comisiones, cada uno con dependencias, datos y pruebas reales.
 6. Fase 6: motor fiscal tras validar documentación oficial, secuencias, XML, firma, proveedores, certificación y contingencias.
@@ -56,3 +56,9 @@ Altas comerciales solo con invitación vinculada a correo y condiciones de licen
 Condiciones comerciales por contrato: nombre de plan, período mensual/anual/personalizado, precio opcional DOP/USD y conservación de condiciones en invitaciones. Historial de licencias en superadmin, paginado y aislado por empresa, con actor, motivo y valores anteriores/posteriores. Configuración → Mi licencia permite consultar las condiciones vigentes. Las modificaciones exigen versión para impedir sobrescrituras concurrentes. Migración 005 conserva contratos y aprobaciones sin inventar precios.
 
 El catálogo reutilizable de planes, cobro/renovación automática, recordatorios y soporte delegado permanecen pendientes. Supabase queda a cargo de Yordi Lewis por indicación del usuario; este incremento continúa en la base PostgreSQL actual.
+
+## Entrega 0.7.0
+
+Historial de órdenes en la web por sucursal: visitas activas, entregadas y canceladas; placa completa/parcial, estado y días de recepción según la zona horaria del negocio. Paginación de más reciente a más antigua con desempate por ID y precisión de PostgreSQL; el contrato anterior por ID se mantiene. El detalle muestra referencia, servicios/precios históricos según permiso, fecha completa y autor de cada evento.
+
+El historial conserva los permisos por empresa, sucursal y asignación; los lavadores no reciben importes y una licencia suspendida mantiene consulta. Este incremento usa el esquema 5 existente y no requiere migración de base de datos. Bahías/equipos configurables, paquetes y sincronización push continúan pendientes.

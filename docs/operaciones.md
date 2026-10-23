@@ -1,4 +1,4 @@
-# Operación de lavado — web y API 0.3
+# Operación de lavado — web y API 0.7
 
 Flujo verificado: cliente opcional → vehículo → servicios de su sucursal/categoría → cotización del servidor → recepción → asignación opcional → trabajo → listo → entrega. La web implementa este flujo sobre la API real. Los cobros manuales se registran separadamente en Caja y cobros; la emisión fiscal está pendiente. Entregar una orden no confirma que haya sido pagada.
 
@@ -26,9 +26,17 @@ Cada cambio exige version; una escritura simultánea obsoleta recibe 409. El his
 
 ## Tablero
 
-GET /v1/board devuelve un snapshot de órdenes activas autorizadas y conteos completos del alcance de empresa/sucursal/asignación. Prioriza las marcadas como urgentes y después el orden de recepción. Máximo 100 tarjetas; hasMore indica que hay más. La lista /v1/orders ofrece paginación por UUID para consultar todo el historial; board no admite cursor.
+GET /v1/board devuelve un snapshot de órdenes activas autorizadas y conteos completos del alcance de empresa/sucursal/asignación. Prioriza las marcadas como urgentes y después el orden de recepción. Máximo 100 tarjetas; hasMore indica que hay más. La lista /v1/orders ofrece paginación por UUID para consultar todo el historial; board no admite cursor ni los filtros históricos nuevos.
 
 La web agrupa tarjetas en espera, en proceso y listas; actualiza cada 15 segundos con pestaña visible y permite actualización manual. Muestra la hora del snapshot y avisa si hay más de 100 órdenes. No hay SSE/WebSocket ni arrastrar tarjetas. No mostrar un snapshot como información permanentemente actualizada. El historial de eventos permitirá ampliar la sincronización sin inferir hechos de un temporizador.
+
+## Historial de visitas
+
+La opción Historial consulta todas las órdenes autorizadas de la sucursal de trabajo, incluidas entregadas y canceladas. Ofrece placa completa/parcial normalizada, estado y fechas de recepción; buscar o cambiar de sucursal reinicia la paginación. Veinticinco visitas por página, ordenadas de más reciente a más antigua. Cada visita conserva su referencia y detalle, aunque el mismo vehículo regrese varias veces. El detalle incluye fechas completas y nombre del actor de cada evento. El importe operativo no representa un cobro.
+
+GET /v1/orders añade sort=recent, plate, fromDate y throughDate (YYYY-MM-DD). Ambos días son inclusivos, en la zona horaria del negocio; la consulta usa medianoche local inicial y excluye medianoche del día posterior al final. El cursor after sigue siendo un UUID: para recent se valida su acceso y se compara (created_at,id) dentro de PostgreSQL, sin convertir a Date y perder microsegundos. Sin sort se conserva el contrato anterior por ID.
+
+Un empleado con alcance de sucursal no consulta otra; un lavador solo ve visitas que tiene asignadas y nunca recibe importes, incluso en páginas o filtros. Los cursores recientes ajenos se rechazan. La licencia suspendida conserva la lectura histórica y bloquea nuevas operaciones. El historial no tiene límite global de 100 visitas: se recorre mediante páginas y dispone de actualización manual.
 
 ## Persistencia y actualización
 

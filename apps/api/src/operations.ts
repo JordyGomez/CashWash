@@ -9,6 +9,7 @@ import { canTransition, defaultWorkflow, vehicleCategories, washStates, workingS
 const uuid = z.string().uuid(), label = z.string().trim().min(1).max(120);
 const optionalLabel = label.nullable().default(null);
 const plate = z.string().trim().transform((v) => v.replace(/[\s-]+/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{2,16}$/));
+const calendarDate = z.iso.date().refine((value) => !value.startsWith('0000-'), 'Fecha no válida');
 const category = z.enum(vehicleCategories);
 const prices = z.array(z.object({ category, amountMinor: z.number().int().min(0).max(100000000) }).strict()).min(1).max(vehicleCategories.length).refine((rows) => new Set(rows.map((r) => r.category)).size === rows.length, 'No repitas categorías');
 const serviceSchema = z.object({ branchId: uuid, name: label, description: z.string().trim().max(1000).default(''), durationMinutes: z.number().int().min(1).max(1440), prices }).strict();
@@ -150,25 +151,59 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
   });
   async function listOrders(request: FastifyRequest, board: boolean) {
     return tenantAction(request, 'orders.read', false, async (sql, c) => {
-      const q = pageSchema.extend({ branchId: uuid.optional(), state: z.enum(washStates).optional() }).strict().parse(request.query);
-      if (board && q.after) throw new HttpError(400, 'BOARD_SNAPSHOT', 'Usa la lista de órdenes para recorrer páginas');
+      const q = pageSchema.extend({
+        branchId: uuid.optional(), state: z.enum(washStates).optional(),
+        sort: z.enum(['id', 'recent']).default('id'), plate: plate.optional(),
+        fromDate: calendarDate.optional(), throughDate: calendarDate.optional(),
+      }).strict().refine((v) => !v.fromDate || !v.throughDate || v.fromDate <= v.throughDate,
+        'La fecha final debe ser igual o posterior a la inicial').parse(request.query);
+      if (board && (q.after || q.sort !== 'id' || q.plate || q.fromDate || q.throughDate))
+        throw new HttpError(400, 'BOARD_SNAPSHOT', 'Usa el historial de órdenes para buscar o recorrer páginas');
       if (q.branchId) await branch(sql, c, q.branchId);
-      const values = [q.branchId ?? c.user.branch_id, canSeeAll(c), c.user.id, q.state ?? null, board, q.after ?? null, q.limit + 1];
-      const ordering = board ? 'o.priority DESC,o.created_at,o.id' : 'o.id';
-      const rows = await sql.query<Order>('SELECT o.*,v.plate,v.category,v.make,v.model,v.color,u.display_name AS assigned_name FROM wash_orders o JOIN vehicles v ON v.id=o.vehicle_id AND v.tenant_id=o.tenant_id LEFT JOIN auth_users u ON u.id=o.assigned_user_id AND u.tenant_id=o.tenant_id WHERE ($1::uuid IS NULL OR o.branch_id=$1) AND ($2::boolean OR o.assigned_user_id=$3) AND ($4::text IS NULL OR o.state=$4) AND (NOT $5::boolean OR o.state NOT IN (\'DELIVERED\',\'CANCELLED\')) AND ($6::uuid IS NULL OR o.id>$6) ORDER BY ' + ordering + ' LIMIT $7', values);
+      if (q.sort === 'recent' && q.after) {
+        const marker = await scopedOrder(sql, c, q.after);
+        if (q.branchId && marker.branch_id !== q.branchId)
+          throw new HttpError(404, 'NOT_FOUND', 'Orden no disponible');
+      }
+      const values = [q.branchId ?? c.user.branch_id, canSeeAll(c), c.user.id, q.state ?? null,
+        board, q.after ?? null, q.limit + 1, q.plate ?? null, q.fromDate ?? null, q.throughDate ?? null];
+      const ordering = board ? 'o.priority DESC,o.created_at,o.id' : q.sort === 'recent' ? 'o.created_at DESC,o.id DESC' : 'o.id';
+      // La fecha del cursor se compara dentro de PostgreSQL, sin perder microsegundos
+      // al convertirla a Date de JavaScript. El ID desambigua recepciones simultáneas.
+      const cursor = q.sort === 'recent'
+        ? '(o.created_at,o.id)<(SELECT created_at,id FROM wash_orders WHERE id=$6)'
+        : 'o.id>$6';
+      const rows = await sql.query<Order>(`SELECT o.*,v.plate,v.category,v.make,v.model,v.color,u.display_name AS assigned_name
+        FROM wash_orders o JOIN vehicles v ON v.id=o.vehicle_id AND v.tenant_id=o.tenant_id
+        LEFT JOIN auth_users u ON u.id=o.assigned_user_id AND u.tenant_id=o.tenant_id
+        WHERE ($1::uuid IS NULL OR o.branch_id=$1) AND ($2::boolean OR o.assigned_user_id=$3)
+          AND ($4::text IS NULL OR o.state=$4) AND (NOT $5::boolean OR o.state NOT IN ('DELIVERED','CANCELLED'))
+          AND ($6::uuid IS NULL OR ${cursor}) AND ($8::text IS NULL OR strpos(coalesce(v.plate,''),$8)>0)
+          AND ($9::date IS NULL OR o.created_at>=($9::date::timestamp AT TIME ZONE (SELECT timezone FROM tenants)))
+          AND ($10::date IS NULL OR o.created_at<(($10::date+1)::timestamp AT TIME ZONE (SELECT timezone FROM tenants)))
+        ORDER BY ${ordering} LIMIT $7`, values);
       const result = page(await Promise.all(rows.map((row) => viewOrder(sql, c, row))), q.limit);
       if (!board) return result;
       const counts = await sql.query<{ state: WashState; count: number }>('SELECT state,count(*)::int AS count FROM wash_orders WHERE ($1::uuid IS NULL OR branch_id=$1) AND ($2::boolean OR assigned_user_id=$3) AND state NOT IN (\'DELIVERED\',\'CANCELLED\') GROUP BY state', values.slice(0, 3));
       return { ...result, nextCursor: null, counts: Object.fromEntries(washStates.filter((s) => !['DELIVERED','CANCELLED'].includes(s)).map((s) => [s, counts.find((r) => r.state === s)?.count ?? 0])), asOf: new Date().toISOString() };
     });
   }
-  app.get('/v1/orders', (r) => listOrders(r, false));
+  app.get('/v1/orders', (r, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return listOrders(r, false);
+  });
   app.get('/v1/board', (r) => listOrders(r, true));
   app.get('/v1/orders/:id', (request) => tenantAction(request, 'orders.read', false, async (sql, c) => viewOrder(sql, c, await scopedOrder(sql, c, uuid.parse((request.params as { id: string }).id)))));
-  app.get('/v1/orders/:id/history', (request) => tenantAction(request, 'orders.read', false, async (sql, c) => {
-    const order = await scopedOrder(sql, c, uuid.parse((request.params as { id: string }).id));
-    return sql.query('SELECT id,actor_id,event_type,previous_state,new_state,order_version,elapsed_seconds,details,occurred_at FROM wash_order_history WHERE order_id=$1 ORDER BY order_version', [order.id]);
-  }));
+  app.get('/v1/orders/:id/history', (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return tenantAction(request, 'orders.read', false, async (sql, c) => {
+      const order = await scopedOrder(sql, c, uuid.parse((request.params as { id: string }).id));
+      return sql.query(`SELECT h.id,h.actor_id,u.display_name AS actor_name,h.event_type,h.previous_state,
+        h.new_state,h.order_version,h.elapsed_seconds,h.details,h.occurred_at
+        FROM wash_order_history h JOIN auth_users u ON u.id=h.actor_id AND u.tenant_id=h.tenant_id
+        WHERE h.order_id=$1 ORDER BY h.order_version`, [order.id]);
+    });
+  });
   app.patch('/v1/orders/:id/state', (request) => tenantAction(request, 'orders.read', true, async (sql, c) => {
     const b = z.object({ state: z.enum(washStates), version: z.number().int().positive(), note: z.string().trim().max(1000).default('') }).strict().parse(request.body);
     const required = b.state === 'DELIVERED' ? 'orders.deliver' : b.state === 'CANCELLED' ? 'orders.cancel' : 'orders.transition';

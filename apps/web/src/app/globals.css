@@ -1201,6 +1201,35 @@ select {
   font-size: 13px;
   white-space: nowrap;
 }
+.order-history-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.order-history-filters .field {
+  min-width: 0;
+  margin: 0;
+}
+.order-history-filters > .help,
+.order-history-actions {
+  grid-column: 1 / -1;
+}
+.order-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.order-history-filters > .help {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .order-history-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .order-history-filters { grid-template-columns: minmax(0, 1fr); }
+  .order-history-actions > button { flex: 1; }
+}
 .table-wrap {
   max-width: 100%;
   overflow: auto;

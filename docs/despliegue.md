@@ -56,3 +56,7 @@ Aplicar la migración 004 y reaplicar runtime-grants.sql con la conexión de mig
 ## Actualizar a 0.6
 
 Aplicar la migración 005 con el migrador y reaplicar permisos antes de activar el build 0.6. Mantener la conexión actual y la clave MFA existente. Este cambio no migra a Supabase ni modifica accesos de fundadores. Verificar salud con esquema 5, licencias e historial. Los clientes antiguos de la ruta PATCH deben enviar la versión actual; no se admiten sobrescrituras sin versión.
+
+## Actualizar a 0.7
+
+Publicar el build 0.7 con el esquema 5 existente; no hay migraciones nuevas ni variables adicionales. `/api/health` debe indicar version=0.7.0 y schemaVersion=5. El nuevo Historial usa la conexión actual, los permisos existentes y las cookies de sesión del BFF.

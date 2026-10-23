@@ -50,3 +50,9 @@ Cuatro pruebas de navegador aprobadas, incluido el flujo fundador → MFA → in
 77 verificaciones aprobadas con PGlite y 77 con PostgreSQL 17. Se añaden condiciones comerciales de invitación/licencia, importes y monedas inválidos, compatibilidad de invitaciones anteriores, preservación al omitir commercial, actualización concurrente con una sola aprobación, auditoría before/after, paginación con desempate por ID y rechazo de cursores de otra empresa. Upgrade 0.5→0.6 y reapertura conservan vigencia, aprobación, módulos y auditoría sin asignar precios ficticios.
 
 Typecheck, build, persistencia/reintento del servidor compilado y runtime integrado Vercel con PostgreSQL aprobados. Los cuatro recorridos de navegador quedan verificados; el flujo de fundador se amplía para registrar plan/precio, consultar Mi licencia y abrir condiciones anteriores del historial. Pruebas exclusivamente con datos efímeros.
+
+## Verificación 0.7
+
+85 verificaciones aprobadas con PGlite y 85 con PostgreSQL 17. Se añaden historial activo/entregado/cancelado, compatibilidad de paginación por ID, orden reciente sin pérdida de microsegundos/empates, fechas inclusivas en la zona del negocio, normalización y búsqueda parcial de placa, rechazo de entradas inválidas y cursores ajenos, permisos de sucursal/asignación y consulta con licencia suspendida. La API no devuelve importes al lavador y los eventos identifican a su actor.
+
+Los cuatro recorridos de navegador están verificados: el flujo operativo consulta dos visitas del mismo vehículo con estados distintos, filtra placa/estado/fecha, abre el detalle histórico, limpia filtros y comprueba vista vacía y acceso móvil del lavador sin importes. Typecheck, build, persistencia/reintento compilado y runtime de Vercel con PostgreSQL efímero aprobados. No se usan datos de producción para pruebas.

@@ -51,7 +51,7 @@ Paginación en clientes, vehículos, servicios y órdenes: limit (1–100) y aft
 | POST /v1/orders/quote | branchId, vehicleId, serviceIds → totalMinor calculado, líneas y currency |
 | GET /v1/operators | branchId obligatorio; devuelve id/nombre/sucursal de personal habilitado |
 | POST /v1/orders | branchId, vehicleId, serviceIds; assignedUserId, bay, notes, priority opcionales |
-| GET /v1/orders | branchId y state opcionales; historial paginado autorizado |
+| GET /v1/orders | branchId, state, plate, fromDate, throughDate y sort=id/recent opcionales; historial paginado autorizado |
 | GET /v1/orders/:id | Orden y líneas; importes sujetos a permiso |
 | GET /v1/orders/:id/history | Eventos y tiempos, con control de alcance sobre la orden |
 | PATCH /v1/orders/:id/state | state, version, note opcional; motivo requerido para cancelar |
@@ -65,6 +65,8 @@ Cada precio es { category, amountMinor }; categorías: MOTORCYCLE, SEDAN, SUV, P
 POST /v1/orders requiere cabecera Idempotency-Key con UUID. Primera ejecución: 201 e Idempotent-Replayed=false; repetición de la misma intención: 200 y true; distinta solicitud con la misma clave: 409. No duplicar servicios. El total operativo no constituye factura ni confirmación de pago.
 
 Las transiciones solo avanzan en etapas habilitadas, permiten omitir etapas opcionales y exigen trabajo antes de listo y listo antes de entregado. La cancelación es terminal y necesita motivo. Un lavador solo opera sus órdenes asignadas, sin importes; las entregas y cancelaciones exigen permisos separados.
+
+En 0.7, sort=recent ordena por created_at DESC,id DESC, con after=nextCursor para continuar. El cursor debe pertenecer al alcance autorizado y a la sucursal solicitada; se rechazan cursores ajenos. Sin sort se conserva el orden ascendente por ID. plate acepta un fragmento de 2–16 letras/números normalizado (sin espacios/guiones). fromDate/throughDate son fechas YYYY-MM-DD inclusivas en la zona horaria del negocio, con fecha final igual o posterior a la inicial. Los filtros no alteran permisos ni exponen importes al lavador. El detalle de eventos añade actor_name junto a actor_id. El tablero rechaza los nuevos filtros históricos y mantiene sus conteos operativos.
 
 No existen aún contratos para facturas fiscales, pagos integrados, soporte o push en tiempo real. Los contratos de caja y pagos manuales se detallan a continuación.
 

@@ -163,6 +163,50 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await expect(
     page.getByRole('heading', { name: 'Tu operación, en orden', exact: true }),
   ).toBeVisible();
+  const cancelledVisit = await page.request.post('/api/backend/orders', {
+    headers: { origin: 'http://127.0.0.1:3100', 'idempotency-key': randomUUID() },
+    data: { branchId: order.branch_id, vehicleId: order.vehicle_id, serviceIds: [order.lines[0].service_id] },
+  });
+  expect(cancelledVisit.status()).toBe(201);
+  const cancelledOrder = await cancelledVisit.json();
+  const cancellation = await page.request.patch('/api/backend/orders/' + cancelledOrder.id + '/state', {
+    headers: { origin: 'http://127.0.0.1:3100' },
+    data: { state: 'CANCELLED', version: 1, note: 'Cliente cancela su segunda visita de prueba' },
+  });
+  expect(cancellation.status()).toBe(200);
+  await page.getByRole('button', { name: 'Historial', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Historial de órdenes', exact: true })).toBeVisible();
+  await expect(page.getByRole('table').getByText('Entregado', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table').getByText('Cancelado', { exact: true })).toBeVisible();
+  const receptionDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(order.created_at));
+  await page.getByLabel('Buscar placa en historial', { exact: true }).fill('a 123-456');
+  await page.getByLabel('Estado de la orden', { exact: true }).selectOption('DELIVERED');
+  await page.getByLabel('Recibido desde', { exact: true }).fill(receptionDay);
+  await page.getByLabel('Recibido hasta', { exact: true }).fill(receptionDay);
+  await page.getByRole('button', { name: 'Buscar órdenes', exact: true }).click();
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('table').getByText('Cancelado', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Ver visita / }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Historial de la orden', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(/Propietario de prueba/).first()).toBeVisible();
+  await expect(page.getByLabel('Nuevo estado', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await page.getByRole('button', { name: 'Limpiar filtros', exact: true }).click();
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(3);
+  await page.getByLabel('Buscar placa en historial', { exact: true }).fill('ZZ999');
+  await page.getByRole('button', { name: 'Buscar órdenes', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sin órdenes para esta búsqueda', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Limpiar filtros', exact: true }).click();
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(3);
+  await page.screenshot({ path: '/tmp/cashwash-history-desktop.png', fullPage: true });
+  await worker.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await worker.getByRole('button', { name: 'Abrir navegación', exact: true }).click();
+  await worker.getByRole('button', { name: 'Historial', exact: true }).click();
+  await expect(worker.getByRole('table').getByRole('row')).toHaveCount(2);
+  await expect(worker.getByRole('table').getByRole('columnheader', { name: 'Importe de orden', exact: true })).toHaveCount(0);
+  await expect(worker.getByText(/RD\$/)).toHaveCount(0);
+  expect(await worker.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await worker.screenshot({ path: '/tmp/cashwash-history-mobile.png', fullPage: true });
   const otherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' });
   const other = await otherContext.newPage();
   await register(other, 'Segunda empresa · Pruebas');

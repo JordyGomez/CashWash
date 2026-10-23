@@ -8,6 +8,7 @@ import type { Branch, Me, Session } from '../lib/types';
 import { Auth, PasswordForm } from './auth';
 import { Cash } from './cash';
 import { Board } from './board';
+import { OrdersHistory } from './orders-history';
 import { Catalog } from './catalog';
 import { Reception } from './reception';
 import { Customers, Team } from './people';
@@ -17,6 +18,7 @@ import { Icon, Loading, Notice } from './ui';
 type View =
   | 'cash'
   | 'board'
+  | 'history'
   | 'reception'
   | 'customers'
   | 'services'
@@ -31,6 +33,7 @@ const navigation: {
   module?: string;
 }[] = [
   { key: 'board', text: 'Operación', icon: 'board', permission: 'orders.read' },
+  { key: 'history', text: 'Historial', icon: 'clock', permission: 'orders.read' },
   { key: 'reception', text: 'Recepción', icon: 'plus', permission: 'orders.create' },
   { key: 'customers', text: 'Clientes y vehículos', icon: 'car', permission: 'customers.read' },
   { key: 'services', text: 'Servicios', icon: 'services', permission: 'catalog.read' },
@@ -414,6 +417,7 @@ function Workspace({
               }}
             />
           )}
+          {view === 'history' && <OrdersHistory key={branchId} session={session} branchId={branchId} />}
           {view === 'services' && <Catalog key={branchId} session={session} branchId={branchId} />}
           {view === 'cash' && <Cash key={branchId} session={session} branchId={branchId} />}
           {view === 'customers' && <Customers session={session} />}

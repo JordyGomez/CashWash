@@ -236,7 +236,7 @@ function OrderCard({ order, onSelect }: { order: Order; onSelect: () => void }) 
     </article>
   );
 }
-function OrderDetail({
+export function OrderDetail({
   orderId,
   session,
   onUpdated,
@@ -339,6 +339,10 @@ function OrderDetail({
         <span className="badge">{stateNames[current.state]}</span>
       </div>
       <dl className="detail-grid">
+        <div>
+          <dt>Referencia</dt>
+          <dd>#{current.id.slice(0, 8).toUpperCase()}</dd>
+        </div>
         <div>
           <dt>Recibido</dt>
           <dd>
@@ -477,11 +481,12 @@ function OrderDetail({
                       : stateNames[event.new_state]}
                 </strong>
                 <time>
-                  {new Date(event.occurred_at).toLocaleTimeString('es-DO', {
-                    hour: '2-digit',
-                    minute: '2-digit',
+                  {new Date(event.occurred_at).toLocaleString('es-DO', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
                     timeZone: session.tenant.timezone,
                   })}
+                  {' · ' + event.actor_name}
                   {event.previous_state &&
                     ' · ' +
                       Math.floor(event.elapsed_seconds / 60) +

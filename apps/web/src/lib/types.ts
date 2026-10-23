@@ -92,6 +92,7 @@ export type Order = {
 };
 export type History = {
   id: string;
+  actor_name: string;
   event_type: string;
   new_state: WashState;
   previous_state: WashState | null;
