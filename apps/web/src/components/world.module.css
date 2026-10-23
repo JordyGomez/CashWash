@@ -88,6 +88,8 @@
   height: 430px;
   position: relative;
   transform: rotateZ(calc(-33deg + var(--turn, 0deg)));
+}
+.world[data-turning='true'] .island {
   transition: transform 0.65s cubic-bezier(0.2, 0.65, 0.2, 1);
 }
 .island * {
@@ -718,7 +720,15 @@
 .worldHeading h1 span {
   color: var(--accent-text);
 }
-.worldHeading > p {
+.worldHeading h1:focus {
+  outline: none;
+}
+.worldIntro {
+  display: grid;
+  justify-items: end;
+  gap: 14px;
+}
+.worldIntro > p {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.9;
@@ -948,11 +958,14 @@
     font-size: 33px;
     letter-spacing: -1px;
   }
-  .worldHeading > p {
+  .worldIntro {
+    justify-items: start;
     margin-top: 15px;
+  }
+  .worldIntro > p {
     font-size: 11px;
   }
-  .worldHeading > p br {
+  .worldIntro > p br {
     display: none;
   }
   .worldBelow {

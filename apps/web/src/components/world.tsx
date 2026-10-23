@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { Icon } from './ui';
 import { WorldScene } from './world-scene';
 import styles from './world.module.css';
@@ -38,25 +39,46 @@ const destinations: {
 export function CashWashWorld({
   destinations: allowed,
   onNavigate,
+  onReturn,
+  returnLabel = 'Volver a mi trabajo',
 }: {
   destinations: WorldDestination[];
   onNavigate: (view: WorldDestination) => void;
+  onReturn?: () => void;
+  returnLabel?: string;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <section className={styles.worldPage} aria-labelledby="world-title">
       <header className={styles.worldHeading}>
         <div>
           <p className="eyebrow">EL UNIVERSO DE CASHWASH</p>
-          <h1 id="world-title">
+          <h1 id="world-title" ref={heading} tabIndex={-1}>
             Tu car wash,
             <br />
             <span>en otra dimensión.</span>
           </h1>
         </div>
-        <p>
-          Bienvenido a Isla Turquesa. <br />
-          Un rincón nuestro, creado para ti.
-        </p>
+        <div className={styles.worldIntro}>
+          <p>
+            Bienvenido a Isla Turquesa. <br />
+            Un rincón nuestro, creado para ti.
+          </p>
+          {onReturn && (
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={onReturn}
+              aria-keyshortcuts="Escape"
+            >
+              <Icon name="back" size={16} />
+              {returnLabel}
+            </button>
+          )}
+        </div>
       </header>
       <WorldScene />
       <div className={styles.worldBelow}>

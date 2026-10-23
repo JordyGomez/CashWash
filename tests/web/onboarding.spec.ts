@@ -60,6 +60,10 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
   await expect(page.getByLabel('Nombre del plan', { exact: true })).toHaveValue('Plan comercial de prueba');
   await expect(page.getByLabel('Correo del propietario', { exact: true })).toHaveValue(email);
   await expect(page.getByRole('img', { name: /Miniatura artística 3D/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mundo CashWash', exact: true }).click();
+  await expect(page.getByRole('img', { name: /Miniatura artística 3D/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Nombre del plan', { exact: true })).toHaveValue('Plan comercial de prueba');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByLabel('Período contratado', { exact: true }).selectOption('MONTHLY');
   await page.getByLabel('Precio acordado por período (opcional)', { exact: true }).fill('1299.00');

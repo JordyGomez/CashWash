@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 const paths: Record<string, string> = {
+  back: 'M19 12H5M11 6l-6 6 6 6',
   world: 'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5',
   pause: 'M8 5v14M16 5v14',
   play: 'M8 5l11 7-11 7z',

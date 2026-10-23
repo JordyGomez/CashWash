@@ -75,6 +75,9 @@ test('Isla Turquesa: pausa persistente, movimiento reducido y acceso directo a l
   await page.getByRole('button', { name: 'Guardar servicio', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Lavado Isla', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Abrir navegación', exact: true }).click();
+  await page.evaluate(() =>
+    localStorage.setItem('cashwash_world_view', '{"night":"invalid","angle":999}'),
+  );
   await page.getByRole('button', { name: /Mundo CashWash/ }).click();
   await expect(
     page.getByRole('heading', {
@@ -136,11 +139,86 @@ test('Isla Turquesa: pausa persistente, movimiento reducido y acceso directo a l
   });
   await expect.poll(motionState).toBe('running');
   // The world can be left immediately, and it unmounts instead of running behind forms.
+  await page.getByRole('button', { name: 'Girar vista a la izquierda', exact: true }).click();
   await page.getByRole('button', { name: /Cada llegada, un comienzo/ }).click();
+  await page.setViewportSize({ width: 1440, height: 700 });
   await expect(page.getByLabel('Placa', { exact: true })).toBeVisible();
   await expect(scene).toHaveCount(0);
   await page.getByLabel('Placa', { exact: true }).fill('MUNDO01');
   await expect(page.getByLabel('Placa', { exact: true })).toHaveValue('MUNDO01');
+  await page.getByRole('checkbox', { name: /Lavado Isla/ }).check();
+  await page
+    .getByLabel('Observaciones (opcional)', { exact: true })
+    .fill('Conservar esta recepción al visitar la isla');
+  const scroll = await page.evaluate(() => window.scrollY);
+  expect(scroll).toBeGreaterThan(0);
+  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Tu car wash, en otra dimensión.', exact: true }),
+  ).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Ver isla de día', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Girar vista a la izquierda', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Girar vista a la izquierda', exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole('region', { name: 'Espacio de trabajo', exact: true })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press('Escape');
+  await expect(scene).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Espacio de trabajo', exact: true })).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scroll);
+  await expect(page.getByLabel('Placa', { exact: true })).toHaveValue('MUNDO01');
+  await expect(page.getByRole('checkbox', { name: /Lavado Isla/ })).toBeChecked();
+  await expect(page.getByLabel('Observaciones (opcional)', { exact: true })).toHaveValue(
+    'Conservar esta recepción al visitar la isla',
+  );
+  // The matching shortcut returns to the same draft, rather than recreating the form.
+  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
+  await page.getByRole('button', { name: /Cada llegada, un comienzo/ }).click();
+  await expect(page.getByLabel('Placa', { exact: true })).toHaveValue('MUNDO01');
+  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
+  await page.getByRole('button', { name: 'Volver a Recepción', exact: true }).click();
+  await expect(page.getByLabel('Observaciones (opcional)', { exact: true })).toHaveValue(
+    'Conservar esta recepción al visitar la isla',
+  );
+  // If a submitted reception finishes during a visit, its result takes priority.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/backend/orders', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+  const submission = page.waitForRequest(
+    (request) => request.url().endsWith('/api/backend/orders') && request.method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Recibir vehículo', exact: true }).click();
+  await submission;
+  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
+  await expect(scene).toBeVisible();
+  release();
+  await expect(scene).toHaveCount(0);
+  await expect(
+    page.getByRole('dialog', { name: 'Detalle de la orden', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('MUNDO01');
+  await page.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+  await page.getByLabel('Buscar placa u orden en el tablero', { exact: true }).fill('MUNDO01');
+  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
+  await page.getByRole('button', { name: 'Volver a Operación', exact: true }).click();
+  await expect(page.getByLabel('Buscar placa u orden en el tablero', { exact: true })).toHaveValue(
+    'MUNDO01',
+  );
+  // Business drafts live in this tab only; the island does not save them in browser storage.
+  const stored = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .map((key) => localStorage.getItem(key))
+      .join(' '),
+  );
+  expect(stored).not.toContain('MUNDO01');
+  expect(stored).not.toContain('Conservar esta recepción');
   expect(errors).toEqual([]);
 });
 

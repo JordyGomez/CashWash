@@ -190,6 +190,7 @@ export function WorldScene({ welcome = false }: { welcome?: boolean }) {
   const [foreground, setForeground] = useState(true);
   const [night, setNight] = useState(false);
   const [angle, setAngle] = useState(0);
+  const [turning, setTurning] = useState(false);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -205,6 +206,25 @@ export function WorldScene({ welcome = false }: { welcome?: boolean }) {
     preference();
     visibility();
     motion();
+    if (!welcome) {
+      try {
+        const saved: unknown = JSON.parse(localStorage.getItem('cashwash_world_view') ?? 'null');
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+          const view = saved as Record<string, unknown>;
+          if (typeof view.night === 'boolean') setNight(view.night);
+          if (
+            typeof view.angle === 'number' &&
+            Number.isInteger(view.angle) &&
+            view.angle >= -30 &&
+            view.angle <= 30 &&
+            view.angle % 15 === 0
+          )
+            setAngle(view.angle);
+        }
+      } catch {
+        /* Invalid or unavailable preferences do not prevent visiting the island. */
+      }
+    }
     media.addEventListener('change', preference);
     document.addEventListener('visibilitychange', visibility);
     const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting));
@@ -238,12 +258,34 @@ export function WorldScene({ welcome = false }: { welcome?: boolean }) {
     }
   }
 
+  function saveView(nextNight: boolean, nextAngle: number) {
+    try {
+      localStorage.setItem(
+        'cashwash_world_view',
+        JSON.stringify({ night: nextNight, angle: nextAngle }),
+      );
+    } catch {
+      /* The current visit still works when storage is unavailable. */
+    }
+  }
+  function turn(nextAngle: number) {
+    setTurning(true);
+    setAngle(nextAngle);
+    saveView(night, nextAngle);
+  }
+  function toggleNight() {
+    const nextNight = !night;
+    setNight(nextNight);
+    saveView(nextNight, angle);
+  }
+
   const still = paused || reduced || !visible || !foreground;
   return (
     <div
       className={`${styles.world} ${welcome ? styles.welcome : ''}`}
       data-night={night}
       data-motion={still ? 'paused' : 'running'}
+      data-turning={turning}
     >
       <div className={styles.sceneMeta}>
         <span className={styles.islandLabel}>
@@ -299,18 +341,18 @@ export function WorldScene({ welcome = false }: { welcome?: boolean }) {
                 type="button"
                 aria-label="Girar vista a la izquierda"
                 disabled={angle <= -30}
-                onClick={() => setAngle((value) => Math.max(-30, value - 15))}
+                onClick={() => turn(Math.max(-30, angle - 15))}
               >
                 <Icon name="rotate-left" size={17} />
               </button>
-              <button type="button" aria-label="Restablecer vista" onClick={() => setAngle(0)}>
+              <button type="button" aria-label="Restablecer vista" onClick={() => turn(0)}>
                 <Icon name="world" size={17} />
               </button>
               <button
                 type="button"
                 aria-label="Girar vista a la derecha"
                 disabled={angle >= 30}
-                onClick={() => setAngle((value) => Math.min(30, value + 15))}
+                onClick={() => turn(Math.min(30, angle + 15))}
               >
                 <Icon name="rotate-right" size={17} />
               </button>
@@ -318,7 +360,7 @@ export function WorldScene({ welcome = false }: { welcome?: boolean }) {
               <button
                 type="button"
                 aria-label={night ? 'Ver isla de día' : 'Ver isla de noche'}
-                onClick={() => setNight((value) => !value)}
+                onClick={toggleNight}
               >
                 <Icon name={night ? 'sun' : 'moon'} size={17} />
               </button>

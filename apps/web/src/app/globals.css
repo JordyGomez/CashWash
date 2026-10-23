@@ -546,6 +546,11 @@ select {
   margin: 0 auto;
   outline: none;
 }
+.work-panel:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 5px;
+  border-radius: 10px;
+}
 .workspace-footer {
   display: flex;
   justify-content: space-between;

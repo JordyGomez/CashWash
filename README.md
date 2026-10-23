@@ -45,7 +45,7 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Historial paginado de todas las visitas por sucursal, incluidas entregadas/canceladas; búsqueda por placa, filtros por estado/días de recepción y detalle con fecha y autor de cada evento.
 - Interfaz para clientes/vehículos, catálogo por categoría, recepción y asignación, equipo y contraseñas iniciales, identidad del negocio, módulos, etapas y roles.
 - Tema claro/oscuro, navegación según permisos y licencia, cambio obligatorio de contraseña y control administrativo limitado de licencias.
-- Mundo CashWash: Isla Turquesa, miniatura 3D original con la mascota Nilo, vistas de día/noche, giro y pausa. Acceso opcional desde el menú, con movimiento reducido y sin animación detrás de los formularios operativos.
+- Mundo CashWash: Isla Turquesa, miniatura 3D original con la mascota Nilo, vistas de día/noche, giro y pausa. Conserva la pantalla de trabajo al visitar la isla y permite volver con Esc. Preferencias visuales recordadas, movimiento reducido y animación desmontada al regresar a los formularios.
 - Cajas por sucursal, turnos, fondo inicial, pagos mixtos y cambio en efectivo; idempotencia y control de saldo.
 - Recibos internos inmutables, descuentos/abonos según permisos, reembolsos trazables y entradas/salidas de efectivo.
 - Cierre de caja con diferencias documentadas, historial y reportes por persona/medio/movimiento.
