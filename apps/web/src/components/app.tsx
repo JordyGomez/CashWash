@@ -1,28 +1,58 @@
 'use client';
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import {
+  startTransition,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type CSSProperties,
+} from 'react';
 import dynamic from 'next/dynamic';
-import type { WorldDestination } from './world';
-import { useWorldVisit } from '../lib/use-world-visit';
-import { PlatformAdmin } from './platform-admin';
 import { branding } from '@cashwash/config/branding';
 import type { Permission } from '@cashwash/shared/modules';
 import { api, ApiError, can, moduleEnabled, useResource } from '../lib/client';
 import type { Branch, Me, Session } from '../lib/types';
 import { Auth, PasswordForm } from './auth';
-import { Cash } from './cash';
+import { Icon, Loading, Notice, ScreenLoading } from './ui';
+import { BrandMark } from './brand';
+import { MotionToggle } from './motion';
 import { Board } from './board';
-import { OrdersHistory } from './orders-history';
-import { WashAreas } from './wash-areas';
-import { Catalog } from './catalog';
-import { Reception } from './reception';
-import { Customers, Team } from './people';
-import { Settings } from './settings';
-import { Icon, Loading, Notice } from './ui';
 
-const CashWashWorld = dynamic(() => import('./world').then((module) => module.CashWashWorld), {
-  loading: () => <Loading text="Abriendo Isla Turquesa…" />,
-});
-const worldDestinations: WorldDestination[] = ['board', 'reception', 'cash'];
+// Secondary modules are downloaded on demand; the shared shell and primary board stay ready.
+// Persistent boundaries below let a transition keep the current screen while code arrives.
+// A separate boundary inside each module would impose React's fallback throttle on every first visit.
+const PlatformAdmin = dynamic(() => import('./platform-admin').then((m) => m.PlatformAdmin));
+const Cash = dynamic(() => import('./cash').then((m) => m.Cash));
+const OrdersHistory = dynamic(() => import('./orders-history').then((m) => m.OrdersHistory));
+const WashAreas = dynamic(() => import('./wash-areas').then((m) => m.WashAreas));
+const Catalog = dynamic(() => import('./catalog').then((m) => m.Catalog));
+const Reception = dynamic(() => import('./reception').then((m) => m.Reception));
+const Customers = dynamic(() => import('./people').then((m) => m.Customers));
+const Team = dynamic(() => import('./people').then((m) => m.Team));
+const Settings = dynamic(() => import('./settings').then((m) => m.Settings));
+
+const preloads = {
+  board: () => import('./board'),
+  cash: () => import('./cash'),
+  history: () => import('./orders-history'),
+  areas: () => import('./wash-areas'),
+  services: () => import('./catalog'),
+  reception: () => import('./reception'),
+  customers: () => import('./people'),
+  team: () => import('./people'),
+  settings: () => import('./settings'),
+};
+function preloadView(view: View) {
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
+    return;
+  if (view !== 'password')
+    void preloads[view]().catch(() => {
+      /* A failed preload is retried when the section opens. */
+    });
+}
 
 type View =
   | 'cash'
@@ -59,6 +89,20 @@ const navigation: {
   { key: 'settings', text: 'Configuración', icon: 'settings', permission: 'tenant.write' },
 ];
 export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean } = {}) {
+  return (
+    <Suspense
+      fallback={
+        <main className="boot">
+          <BrandMark />
+          <Loading text="Abriendo tu espacio de trabajo…" />
+        </main>
+      }
+    >
+      <CashWashSession platformOnly={platformOnly} />
+    </Suspense>
+  );
+}
+function CashWashSession({ platformOnly }: { platformOnly: boolean }) {
   const [me, setMe] = useState<Me | null>(),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -66,7 +110,8 @@ export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean }
   const loadMe = useCallback(async () => {
     setError('');
     try {
-      setMe(await api<Me>('/me'));
+      const result = await api<Me>('/me');
+      startTransition(() => setMe(result));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setMe(null);
       else setError((e as Error).message);
@@ -129,9 +174,7 @@ export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean }
     return (
       <main className="boot">
         <div className="brand">
-          <span className="brand-mark">
-            <Icon name="car" />
-          </span>
+          <BrandMark />
           {branding.productName}
         </div>
         {error ? (
@@ -177,6 +220,8 @@ export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean }
         logout={logout}
         message={message}
         onPasswordChanged={passwordChanged}
+        dark={dark}
+        toggleTheme={toggleTheme}
       />
     );
   return (
@@ -195,34 +240,33 @@ function AdministrativeWorkspace({
   logout,
   message,
   onPasswordChanged,
+  dark,
+  toggleTheme,
 }: {
   me: Me;
   logout: () => Promise<void>;
   message: string;
   onPasswordChanged: () => void;
+  dark: boolean;
+  toggleTheme: () => void;
 }) {
-  const world = useWorldVisit();
   return (
     <main className="standalone">
       <header>
         <div className="brand">
-          <span className="brand-mark">
-            <Icon name="car" />
-          </span>
+          <BrandMark />
           {branding.productName}
         </div>
         <div className="standalone-actions">
-          {me.platformAdmin && !me.mustChangePassword && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={world.open ? world.close : world.show}
-              aria-keyshortcuts={world.open ? 'Escape' : undefined}
-            >
-              <Icon name={world.open ? 'back' : 'world'} />
-              {world.open ? 'Volver al superadmin' : 'Mundo CashWash'}
-            </button>
-          )}
+          <MotionToggle />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={dark ? 'Usar tema claro' : 'Usar tema oscuro'}
+            onClick={toggleTheme}
+          >
+            <Icon name={dark ? 'sun' : 'moon'} size={18} />
+          </button>
           <button className="button secondary" onClick={logout}>
             <Icon name="logout" />
             Cerrar sesión
@@ -233,23 +277,7 @@ function AdministrativeWorkspace({
       {me.mustChangePassword ? (
         <PasswordForm forced onChanged={onPasswordChanged} />
       ) : (
-        <>
-          <div
-            hidden={world.open}
-            ref={world.workspaceRef}
-            tabIndex={-1}
-            className="work-panel"
-            role="region"
-            aria-label="Administración de empresas"
-          >
-            <PlatformAdmin />
-          </div>
-          {world.open && (
-            <div className="platform-world">
-              <CashWashWorld destinations={[]} onNavigate={world.close} />
-            </div>
-          )}
-        </>
+        <PlatformAdmin />
       )}
     </main>
   );
@@ -270,11 +298,15 @@ function Workspace({
   message: string;
 }) {
   const context = useResource<Session>('/session/context', 30000);
-  const world = useWorldVisit();
+  const [navigating, startNavigation] = useTransition();
+  const visitedViews = useRef(new Set<View>(['board', 'password']));
   const [view, setView] = useState<View>('board'),
     [branchId, setBranchId] = useState(''),
     [mobileNav, setMobileNav] = useState(false),
     [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  useEffect(() => {
+    if (!navigating) visitedViews.current.add(view);
+  }, [view, navigating]);
   const branches = useResource<Branch[]>(
     context.data && can(context.data, 'branches.read') ? '/branches' : null,
   );
@@ -296,24 +328,25 @@ function Workspace({
     (sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!,
     0,
   );
-  const nav = session
-    ? navigation.filter(
-        (item) =>
-          can(session, item.permission) && (!item.module || moduleEnabled(session, item.module)),
-      )
-    : [];
+  const nav = useMemo(
+    () =>
+      session
+        ? navigation.filter(
+            (item) =>
+              can(session, item.permission) &&
+              (!item.module || moduleEnabled(session, item.module)),
+          )
+        : [],
+    [session],
+  );
   useEffect(() => {
     if (session && view !== 'password' && !nav.some((n) => n.key === view))
-      setView(nav[0]?.key ?? 'password');
-  }, [session, view, nav]);
+      startNavigation(() => setView(nav[0]?.key ?? 'password'));
+  }, [session, view, nav, startNavigation]);
   function go(next: View) {
     setMobileNav(false);
-    if (world.open && next === view) {
-      world.close();
-      return;
-    }
-    world.discard();
-    setView(next);
+    if (visitedViews.current.has(next)) setView(next);
+    else startNavigation(() => setView(next));
     setSelectedOrder(null);
     window.scrollTo({ top: 0 });
   }
@@ -353,9 +386,7 @@ function Workspace({
       )}
       <aside className={'sidebar' + (mobileNav ? ' open' : '')}>
         <div className="brand">
-          <span className="brand-mark">
-            <Icon name="car" size={24} />
-          </span>
+          <BrandMark />
           {branding.productName}
         </div>
         <div className="business-label">
@@ -365,44 +396,28 @@ function Workspace({
             <span>Tu espacio de trabajo</span>
           </div>
         </div>
-        <p className="nav-caption">DÍA A DÍA</p>
+        <p className="nav-caption">CONTROL OPERATIVO</p>
         <nav aria-label="Menú principal">
           {nav.map((item) => (
             <button
               key={item.key}
-              className={!world.open && view === item.key ? 'active' : ''}
-              aria-current={!world.open && view === item.key ? 'page' : undefined}
+              className={view === item.key ? 'active' : ''}
+              aria-current={view === item.key ? 'page' : undefined}
               onClick={() => go(item.key)}
+              onPointerEnter={() => preloadView(item.key)}
+              onFocus={() => preloadView(item.key)}
             >
               <Icon name={item.icon} />
               <span>{item.text}</span>
-              {!world.open && view === item.key && <i />}
+              {view === item.key && <i />}
             </button>
           ))}
         </nav>
-        <button
-          type="button"
-          className={'world-entry' + (world.open ? ' active' : '')}
-          aria-current={world.open ? 'page' : undefined}
-          onClick={() => {
-            setMobileNav(false);
-            world.show();
-          }}
-        >
-          <span className="world-entry-symbol">
-            <Icon name="world" size={23} />
-          </span>
-          <span>
-            <strong>Mundo CashWash</strong>
-            <small>Explora Isla Turquesa</small>
-          </span>
-          <Icon name="arrow" size={14} />
-        </button>
         <div className="sidebar-bottom">
           <div className="sidebar-help">
             <Icon name="check" size={18} />
             <span>
-              Un vehículo a la vez.
+              Gestión especializada.
               <br />
               <strong>Todo bajo control.</strong>
             </span>
@@ -414,6 +429,11 @@ function Workspace({
       </aside>
       <div className="workspace">
         <header className="topbar">
+          {navigating && (
+            <span className="navigation-progress" role="status">
+              Abriendo sección…
+            </span>
+          )}
           <div className="topbar-left">
             <button
               className="icon-button mobile-menu"
@@ -427,7 +447,6 @@ function Workspace({
               aria-label="Sucursal de trabajo"
               value={branchId}
               onChange={(e) => {
-                world.discard();
                 setBranchId(e.target.value);
                 setSelectedOrder(null);
                 window.scrollTo({ top: 0 });
@@ -454,6 +473,7 @@ function Workspace({
                 timeZone: session.tenant.timezone,
               })}
             </time>
+            <MotionToggle />
             <button
               className="icon-button"
               aria-label={dark ? 'Usar tema claro' : 'Usar tema oscuro'}
@@ -487,7 +507,7 @@ function Workspace({
             </button>
           </div>
         </header>
-        <main id="main" className="main-content" tabIndex={-1}>
+        <main id="main" className="main-content" tabIndex={-1} aria-busy={navigating}>
           <Notice>{message || context.error || branches.error}</Notice>
           {session.license.readOnly && (
             <Notice kind="info">
@@ -496,71 +516,54 @@ function Workspace({
                 : 'Tu licencia está pendiente de activación por LosYordis. Puedes consultar tus datos; las nuevas operaciones están bloqueadas.'}
             </Notice>
           )}
-          <div
-            hidden={world.open}
-            ref={world.workspaceRef}
-            tabIndex={-1}
-            className="work-panel"
-            role="region"
-            aria-label="Espacio de trabajo"
-          >
-            {view === 'board' && (
-              <Board
-                session={session}
-                branchId={branchId}
-                onReceive={() => go('reception')}
-                selectedOrder={selectedOrder}
-                onSelect={setSelectedOrder}
-              />
-            )}
-            {view === 'reception' && (
-              <Reception
-                key={branchId}
-                session={session}
-                branchId={branchId}
-                onCatalog={() => go('services')}
-                onCreated={(id) => {
-                  world.discard();
-                  setView('board');
-                  setSelectedOrder(id);
-                }}
-              />
-            )}
-            {view === 'history' && (
-              <OrdersHistory key={branchId} session={session} branchId={branchId} />
-            )}
-            {view === 'areas' && <WashAreas key={branchId} session={session} branchId={branchId} />}
-            {view === 'services' && (
-              <Catalog key={branchId} session={session} branchId={branchId} />
-            )}
-            {view === 'cash' && <Cash key={branchId} session={session} branchId={branchId} />}
-            {view === 'customers' && <Customers session={session} />}
-            {view === 'team' && <Team key={branchId} session={session} branchId={branchId} />}
-            {view === 'settings' && (
-              <Settings
-                session={session}
-                branches={branches.data ?? []}
-                onChanged={() => {
-                  context.refresh();
-                  branches.refresh();
-                }}
-              />
-            )}
-            {view === 'password' && <PasswordForm onChanged={onPasswordChanged} />}
+          <div className="work-panel" role="region" aria-label="Espacio de trabajo">
+            <Suspense fallback={<ScreenLoading />}>
+              {view === 'board' && (
+                <Board
+                  session={session}
+                  branchId={branchId}
+                  onReceive={() => go('reception')}
+                  selectedOrder={selectedOrder}
+                  onSelect={setSelectedOrder}
+                />
+              )}
+              {view === 'reception' && (
+                <Reception
+                  key={branchId}
+                  session={session}
+                  branchId={branchId}
+                  onCatalog={() => go('services')}
+                  onCreated={(id) => {
+                    setView('board');
+                    setSelectedOrder(id);
+                  }}
+                />
+              )}
+              {view === 'history' && (
+                <OrdersHistory key={branchId} session={session} branchId={branchId} />
+              )}
+              {view === 'areas' && (
+                <WashAreas key={branchId} session={session} branchId={branchId} />
+              )}
+              {view === 'services' && (
+                <Catalog key={branchId} session={session} branchId={branchId} />
+              )}
+              {view === 'cash' && <Cash key={branchId} session={session} branchId={branchId} />}
+              {view === 'customers' && <Customers session={session} />}
+              {view === 'team' && <Team key={branchId} session={session} branchId={branchId} />}
+              {view === 'settings' && (
+                <Settings
+                  session={session}
+                  branches={branches.data ?? []}
+                  onChanged={() => {
+                    context.refresh();
+                    branches.refresh();
+                  }}
+                />
+              )}
+              {view === 'password' && <PasswordForm onChanged={onPasswordChanged} />}
+            </Suspense>
           </div>
-          {world.open && (
-            <CashWashWorld
-              destinations={worldDestinations.filter((key) => nav.some((item) => item.key === key))}
-              onNavigate={go}
-              onReturn={world.close}
-              returnLabel={
-                'Volver a ' +
-                (view === 'password'
-                  ? 'Mi acceso'
-                  : (nav.find((item) => item.key === view)?.text ?? 'tu trabajo'))
-              }
-            />
-          )}
         </main>
         <footer className="workspace-footer">
           <span>{session.tenant.name}</span>

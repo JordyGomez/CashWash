@@ -209,7 +209,7 @@ export function PlatformAdmin() {
     }
   }
   return (
-    <section className="surface">
+    <section className="surface platform-admin">
       <p className="eyebrow">LOSYORDIS · SUPERADMIN</p>
       <h1>Empresas y licencias</h1>
       <p className="muted">

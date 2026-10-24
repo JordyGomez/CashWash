@@ -23,6 +23,7 @@
     "test:postgres": "tsx scripts/test-postgres.ts",
     "test:startup": "tsx scripts/smoke-startup.ts",
     "test:web": "playwright test",
+    "measure:web": "node scripts/measure-interface.mjs",
     "test:vercel": "tsx scripts/test-vercel.ts",
     "db:migrate": "tsx apps/api/src/migrate.ts",
     "admin:provision": "tsx apps/api/src/provision.ts",

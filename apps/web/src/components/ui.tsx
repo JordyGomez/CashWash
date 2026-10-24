@@ -10,11 +10,8 @@ import {
 } from 'react';
 const paths: Record<string, string> = {
   back: 'M19 12H5M11 6l-6 6 6 6',
-  world: 'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5',
+  layers: 'M12 3l10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',
   pause: 'M8 5v14M16 5v14',
-  play: 'M8 5l11 7-11 7z',
-  'rotate-left': 'M4 9V4M4 9h5M4 9a8 8 0 1 1 0 7',
-  'rotate-right': 'M20 9V4M20 9h-5M20 9a8 8 0 1 0 0 7',
   car: 'M5 17H3v-5l2-6h14l2 6v5h-2M5 17h14M5 12h14M7 17v3M17 17v3M6 8l-1 4M18 8l1 4M7 14h.01M17 14h.01',
   cash: 'M3 6h18v14H3zM3 10h18M7 15h4M16 14v3M14.5 15.5h3M7 3h10',
   board: 'M3 4h7v16H3zM14 4h7v10h-7zM6 8h1M6 12h1M17 8h1',
@@ -113,6 +110,20 @@ export function Loading({ text = 'Cargando información…' }: { text?: string }
       <span className="spinner" />
       {text}
     </p>
+  );
+}
+export function ScreenLoading() {
+  return (
+    <div className="screen-loading" role="status" aria-label="Abriendo sección">
+      <div className="skeleton-heading" />
+      <div className="skeleton-line" />
+      <div className="skeleton-panels">
+        <i />
+        <i />
+        <i />
+      </div>
+      <span className="sr-only">Abriendo sección…</span>
+    </div>
   );
 }
 export function Dialog({

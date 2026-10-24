@@ -3,7 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { branding } from '@cashwash/config/branding';
 import { api } from '../lib/client';
 import { Field, Icon, Notice } from './ui';
-import { WorldScene } from './world-scene';
+import { BrandMark, BrandRelief } from './brand';
+import { MotionToggle } from './motion';
 
 export function Auth({
   onLogin,
@@ -64,22 +65,21 @@ export function Auth({
     <main className="auth-layout">
       <aside className="auth-story">
         <a className="brand" href="/" aria-label={branding.productName + ', inicio'}>
-          <span className="brand-mark">
-            <Icon name="car" size={24} />
-          </span>
+          <BrandMark />
           {branding.productName}
         </a>
         <div className="auth-story-copy">
-          <p className="eyebrow">HECHO PARA TU CAR WASH</p>
+          <p className="eyebrow">GESTIÓN ESPECIALIZADA PARA CAR WASH</p>
           <h1>
-            Cada vehículo.
+            Cada detalle.
             <br />
-            Todo en orden.
+            Bajo control.
           </h1>
           <p>
-            De la primera recepción a la última entrega. Una forma más clara de llevar tu operación.
+            Operación, equipo y cobros en un solo lugar. El control de tu negocio, con la claridad
+            que necesitas.
           </p>
-          <WorldScene welcome />
+          <BrandRelief />
         </div>
         <p className="brand-credit">
           Desarrollado por <strong>{branding.developer}</strong>
@@ -195,6 +195,7 @@ export function Auth({
           <p className="auth-help">
             Para activar una empresa, contacta a LosYordis y solicita tu licencia e invitación.
           </p>
+          <MotionToggle label />
         </div>
       </section>
     </main>

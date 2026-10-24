@@ -46,24 +46,23 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     page.getByRole('heading', { name: 'Empresas y licencias', exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/superadmin$/);
+  await page.screenshot({
+    path: '/tmp/cashwash-interface-superadmin.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
   const email = randomUUID() + '@example.test',
     name = 'Empresa autorizada ' + randomUUID().slice(0, 8);
   await page.getByRole('button', { name: 'Invitar empresa con licencia', exact: true }).click();
   await page.getByLabel('Correo del propietario', { exact: true }).fill(email);
   await page.getByLabel('Nombre del plan', { exact: true }).fill('Plan comercial de prueba');
-  // Visiting the world must preserve an unfinished licensing form.
-  await page.getByRole('button', { name: 'Mundo CashWash', exact: true }).click();
-  await expect(page.getByRole('img', { name: /Miniatura artística 3D/ })).toBeVisible();
+  // Visual preferences must never recreate an unfinished licensing form.
+  await page.getByRole('button', { name: 'Desactivar animaciones', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Volver al superadmin', exact: true }).click();
+  await page.getByRole('button', { name: 'Activar animaciones', exact: true }).click();
   await expect(page.getByLabel('Nombre del plan', { exact: true })).toHaveValue('Plan comercial de prueba');
   await expect(page.getByLabel('Correo del propietario', { exact: true })).toHaveValue(email);
-  await expect(page.getByRole('img', { name: /Miniatura artística 3D/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Mundo CashWash', exact: true }).click();
-  await expect(page.getByRole('img', { name: /Miniatura artística 3D/ })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByLabel('Nombre del plan', { exact: true })).toHaveValue('Plan comercial de prueba');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByLabel('Período contratado', { exact: true }).selectOption('MONTHLY');
   await page.getByLabel('Precio acordado por período (opcional)', { exact: true }).fill('1299.00');

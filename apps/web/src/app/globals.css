@@ -392,49 +392,6 @@ select {
   margin-top: auto;
   padding: 40px 8px 0;
 }
-.world-entry {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 68px;
-  padding: 12px 10px;
-  margin-top: 25px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: linear-gradient(120deg, var(--soft), var(--surface));
-  text-align: left;
-}
-.world-entry:hover,
-.world-entry.active {
-  border-color: #79bdac;
-}
-.world-entry-symbol {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
-  height: 37px;
-  color: var(--accent-text);
-  transition: transform 0.25s;
-}
-.world-entry:hover .world-entry-symbol {
-  transform: translateY(-2px) rotate(-8deg);
-}
-.world-entry strong {
-  display: block;
-  font-size: 11px;
-}
-.world-entry small {
-  display: block;
-  font-size: 9px;
-  color: var(--muted);
-  margin-top: 3px;
-}
-.world-entry > svg {
-  margin-left: auto;
-  color: var(--accent-text);
-}
 .sidebar-help {
   display: flex;
   gap: 9px;
@@ -545,11 +502,6 @@ select {
   width: 100%;
   margin: 0 auto;
   outline: none;
-}
-.work-panel:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 5px;
-  border-radius: 10px;
 }
 .workspace-footer {
   display: flex;
@@ -1867,9 +1819,6 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-.platform-world {
-  padding-top: 26px;
 }
 .narrow > h1 {
   font-size: 27px;

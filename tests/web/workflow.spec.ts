@@ -143,12 +143,6 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await expect(worker.getByRole('button', { name: 'Configuración', exact: true })).toHaveCount(0);
   await expect(worker.getByRole('button', { name: 'Servicios', exact: true })).toHaveCount(0);
   await expect(worker.getByText(/RD\$/)).toHaveCount(0);
-  await worker.getByRole('button', { name: 'Abrir navegación', exact: true }).click();
-  await worker.getByRole('button', { name: /Mundo CashWash/ }).click();
-  await expect(worker.getByRole('img', { name: /Miniatura artística 3D/ })).toBeVisible();
-  await expect(worker.getByRole('button', { name: /Cada llegada, un comienzo/ })).toHaveCount(0);
-  await expect(worker.getByRole('button', { name: /Un cierre que se siente bien/ })).toHaveCount(0);
-  await worker.getByRole('button', { name: /Todo fluye, todo en orden/ }).click();
   expect(
     await worker.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
@@ -250,8 +244,8 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await expect(page.getByText('Desactivada', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
   await page.getByLabel('Nombre comercial', { exact: true }).fill('Borrador sin guardar');
-  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
-  await page.getByRole('button', { name: 'Volver a Configuración', exact: true }).click();
+  await page.getByRole('button', { name: 'Desactivar animaciones', exact: true }).click();
+  await page.getByRole('button', { name: 'Activar animaciones', exact: true }).click();
   await expect(page.getByLabel('Nombre comercial', { exact: true })).toHaveValue('Borrador sin guardar');
   await page.getByRole('checkbox', { name: 'Control de empleados', exact: true }).click();
   await expect(
@@ -401,8 +395,7 @@ test('caja real: apertura, cobro mixto, descuento, reembolso y cierre con difere
   await page.getByRole('button', { name: 'Registrar movimiento', exact: true }).click();
   await expect(page.getByTestId('cash-expected')).toHaveText('RD$170.00');
   await page.getByRole('button', { name: 'Recibos', exact: true }).click();
-  await page.getByRole('button', { name: /Mundo CashWash/ }).click();
-  await page.getByRole('button', { name: 'Volver a Caja y cobros', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Movimiento reducido del dispositivo', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Recibos', exact: true })).toHaveClass('active');
   await page
     .getByRole('button', { name: '#' + payment.id.slice(0, 8).toUpperCase(), exact: true })

@@ -1,4 +1,4 @@
-# Aplicación web 0.4
+# Aplicación web
 
 Interfaz española en blanco y turquesa, con tema oscuro opcional y adaptación a móvil. Todos los datos operativos provienen de la API: no hay semillas comerciales, gráficos de ingresos inventados ni accesos predeterminados.
 
@@ -10,13 +10,13 @@ WEB_ORIGIN es el origen exacto esperado en las escrituras del navegador; en loca
 
 ## Uso
 
-1. Registrar la empresa con datos propios y una frase de paso de 15 caracteres o más. Se crea una sucursal y licencia de prueba.
+1. Activar la empresa con una invitación privada y licencia concedida por LosYordis, datos propios y una frase de paso de 15 caracteres o más. Se crea su sucursal principal; no hay registro abierto ni prueba automática.
 2. En Servicios, crear tarifas por categoría. En Equipo, crear los accesos necesarios; guardar la contraseña inicial en un canal privado. El empleado debe cambiarla al entrar por primera vez.
 3. En Recepción, buscar una placa o recibir sin placa, elegir categoría y servicios, añadir contacto registrado si existe y recibir. El servidor determina los precios y controla duplicados.
 4. En Operación, consultar las órdenes, asignar una persona, registrar etapas y marcar listo/entregado. El detalle muestra historial y conflictos de versión. La entrega no registra un pago.
 5. En Configuración, editar identidad/color, módulos, sucursales según licencia, etapas y roles. Desactivar empleados conserva su historial; la navegación respeta su activación y los permisos efectivos.
 
-El lavador solo ve sus órdenes asignadas, sin importes ni administración. El contexto propio se refresca cada 30 segundos y el tablero cada 15 segundos mientras la pestaña esté visible; también puede actualizarse manualmente. El servidor vuelve a comprobar permisos, módulos y licencia en cada operación. El tema, la pausa del mundo visual y su vista de día/noche y ángulo se guardan como preferencias opcionales en localStorage; no contienen datos de acceso ni borradores del negocio.
+El lavador solo ve sus órdenes asignadas, sin importes ni administración. El contexto propio se refresca cada 30 segundos y el tablero cada 15 segundos mientras la pestaña esté visible; también puede actualizarse manualmente. El servidor vuelve a comprobar permisos, módulos y licencia en cada operación. El tema y las animaciones se guardan como preferencias opcionales en localStorage; no contienen datos de acceso ni borradores del negocio.
 
 ## Alcance y límites
 
@@ -36,12 +36,14 @@ En móvil, cada visita se presenta con sus datos y botón de detalle sin desplaz
 
 En 0.8, el propietario configura Áreas de lavado desde el menú de su sucursal: crea, renombra, cambia capacidad y desactiva áreas libres. Recepción y detalle de orden ofrecen un selector con ocupación real. Una orden puede permanecer sin área; al entregar, cancelar o reasignar libera la plaza. No se desactiva un área ocupada ni se reduce por debajo del uso actual. Los datos se refrescan cada 15 segundos y la capacidad se verifica de nuevo al guardar.
 
-## Mundo CashWash · Isla Turquesa
+## Diseño de toda la interfaz
 
-El menú ofrece una visita opcional a una isla 3D original de la marca, con recepción, túnel de lavado, vehículos, palmeras y Nilo, su mascota. Los fundadores también pueden abrirla desde el botón Mundo CashWash de la cabecera del superadmin; «Volver al superadmin» conserva cualquier formulario en curso. Los controles permiten girar la vista, restablecerla, elegir día/noche y pausar. Los accesos a Recepción, Operación y Caja respetan los permisos y módulos de cada sesión. Operación sigue siendo la vista inicial.
+CashWash comparte una identidad profesional con relieves, iluminación direccional y planos superpuestos en acceso, navegación, formularios, tarjetas, tablas, caja y superadmin. El monograma CW está dibujado en SVG y el relieve del acceso usa unos pocos planos CSS. La escena virtual, la mascota y su sección de navegación fueron retiradas.
 
-Al visitar la isla se conserva la pantalla de trabajo de la empresa, incluidos formularios sin enviar, filtros y sección de Caja. «Volver a …», Esc o el acceso a esa misma sección devuelve el foco y la posición de lectura. La preservación funciona en la misma pestaña y sucursal; recargar, cerrar sesión o cambiar de sección/sucursal conserva su comportamiento habitual. Los borradores permanecen en la pantalla y no se guardan en el almacenamiento del navegador. Si una recepción ya enviada termina mientras la isla está abierta, el resultado abre directamente el detalle de la nueva orden.
+Las animaciones 3D se limitan a entradas de sección y diálogo de 160–180 ms, una presentación de marca de 240 ms y respuestas sutiles al puntero. Los campos no se inclinan ni desplazan al escribir; los paneles con formularios tampoco reaccionan al puntero. No hay animaciones decorativas continuas, sonidos, recorridos, seguimiento del cursor, motores WebGL, texturas ni fuentes externas. La impresión de recibos conserva su presentación en blanco y negro.
 
-La miniatura es artística: sus vehículos y edificios no representan órdenes ni ocupación real de una sucursal. No realiza escrituras ni añade consultas a la API; la pantalla de trabajo conservada mantiene sus actualizaciones habituales. Está construida con geometría CSS, sin modelos, texturas, bibliotecas 3D ni servicios externos. El panel completo se carga al abrirlo; al salir se desmonta. Sus animaciones se pausan al ocultar la pestaña o salir de pantalla, y la preferencia del dispositivo de movimiento reducido las desactiva por completo. La pausa manual, la vista de día/noche y el ángulo se conservan al volver; las preferencias inválidas se ignoran. Si el almacenamiento está bloqueado, los controles siguen funcionando durante la visita. La ilustración del acceso conserva su presentación diurna.
+El control «Animaciones» está en el acceso y las cabeceras del negocio y del superadmin. Desactivarlo mantiene el acabado con profundidad y elimina transiciones y animaciones de toda la página. La preferencia de movimiento reducido del dispositivo tiene prioridad. Bloquear localStorage no impide usar los formularios ni cambiar la preferencia durante la visita. Cambiar esta preferencia o el tema no recrea formularios ni envía datos.
 
-En el acceso de escritorio aparece una versión de la isla junto al formulario. En móvil el formulario conserva su acceso inmediato; la isla completa está disponible en Mundo CashWash después de iniciar sesión. No se añaden sonido, ventanas emergentes ni recorridos obligatorios.
+El acceso, las funciones compartidas y el tablero principal forman el núcleo de carga. Los demás módulos se descargan al abrirse; el puntero o foco en su entrada anticipa esa descarga si el navegador no solicita ahorro de datos. Las transiciones de React conservan la pantalla anterior mientras el módulo llega, con una indicación breve de carga. Esto evita imponer un intervalo de pantalla vacía o espera decorativa. Las consultas, permisos y restricciones de licencia siguen verificándose en el servidor.
+
+Las métricas y sus condiciones se documentan en [rendimiento de la interfaz](rendimiento-web.md).

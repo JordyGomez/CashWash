@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { branding } from '@cashwash/config/branding';
+import { MotionProvider } from '../components/motion';
 import './globals.css';
+import './interface.css';
 export const metadata: Metadata = {
   title: branding.productName + ' · Tu operación, en orden',
   description: 'Gestión de operaciones de car wash por ' + branding.developer,
@@ -8,8 +10,10 @@ export const metadata: Metadata = {
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es-DO">
-      <body>{children}</body>
+    <html lang="es-DO" data-motion="off" suppressHydrationWarning>
+      <body>
+        <MotionProvider>{children}</MotionProvider>
+      </body>
     </html>
   );
 }
