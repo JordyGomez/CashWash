@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { moduleDefinitions, type ModuleKey } from '../../../packages/shared/src/modules.js';
 
-export const founderEmails = ['jordygtbusiness@gmail.com', 'yordilewis@gmail.com'] as const;
+export { founderEmails } from '../../../packages/shared/src/founders.js';
 export const commercialTerms = z.object({
   planName: z.string().trim().min(1).max(80),
   billingCycle: z.enum(['MONTHLY', 'ANNUAL', 'CUSTOM']),
