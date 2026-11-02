@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
-import { encryptSecret, hashPassword, newTotpSecret, totp } from '../apps/api/src/security.js';
+import { encryptSecret, hashPassword, newTotpSecret } from '../apps/api/src/security.js';
 
 test('plataforma: persistencia, autorización y aislamiento multiempresa', async (t) => {
   const db = await connectDatabase({ url: process.env.TEST_DATABASE_URL });
@@ -164,14 +164,13 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     await db.tx((sql) => sql.query("UPDATE licenses SET status='SUSPENDED'"), a.tenantId);
     assert.equal((await request('PATCH', '/v1/modules/employees', a.token, { enabled: false })).json().error, 'LICENSE_READ_ONLY');
   });
-  await t.test('MFA requerido para superadmin, código no reutilizable y reactivación auditada', async () => {
+  await t.test('superadmin entra con contraseña (sin segundo factor) y la reactivación queda auditada', async () => {
     const adminId = randomUUID(), secret = newTotpSecret(), adminEmail = 'admin' + suffix + '@example.test';
     const encoded = await hashPassword(password);
     await db.tx((sql) => sql.query('INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin,mfa_secret) VALUES ($1,$2,$3,$4,true,$5)', [adminId, adminEmail, encoded, 'Admin de prueba', encryptSecret(secret, mfaKey)]));
-    assert.equal((await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password })).json().error, 'MFA_REQUIRED');
-    const code = totp(secret), login = await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password, code });
+    // Decisión del propietario: el superadmin entra solo con contraseña.
+    const login = await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password });
     assert.equal(login.statusCode, 200, login.body);
-    assert.equal((await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password, code })).json().error, 'INVALID_MFA');
     const adminToken = login.json().token;
     assert.equal((await request('GET', '/v1/tenant', adminToken)).statusCode, 403, 'No hay bypass de tenant para soporte');
     const update = await request('PATCH', '/v1/platform/tenants/' + a.tenantId + '/license', adminToken, { version: 1, status: 'ACTIVE', expiresAt: new Date(Date.now() + 86400000).toISOString(), maxBranches: 3, maxEmployees: 10, modules: ['operations', 'employees'], reason: 'Reactivación autorizada en prueba automatizada' });

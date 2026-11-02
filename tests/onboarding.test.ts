@@ -364,22 +364,9 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       assert.equal((await call('GET', '/v1/platform/tenants', undefined, session)).statusCode, 200);
       assert.equal((await call('GET', '/v1/branches', undefined, session)).statusCode, 403);
       assert.equal((await call('POST', '/v1/auth/founder/start', body)).statusCode, 403);
-      assert.equal(
-        (
-          await call('POST', '/v1/auth/login', { email: body.email, password: complete.password })
-        ).json().error,
-        'MFA_REQUIRED',
-      );
-      assert.equal(
-        (
-          await call('POST', '/v1/auth/login', {
-            email: body.email,
-            password: complete.password,
-            code: currentCode,
-          })
-        ).json().error,
-        'INVALID_MFA',
-      );
+      // Decisión del propietario: el superadmin entra solo con contraseña.
+      const passwordOnly = await call('POST', '/v1/auth/login', { email: body.email, password: complete.password });
+      assert.equal(passwordOnly.statusCode, 200, passwordOnly.body);
       const stored = (
         await db.tx((sql) =>
           sql.query(

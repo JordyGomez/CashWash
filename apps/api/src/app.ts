@@ -9,7 +9,7 @@ import { registerBilling } from './billing.js';
 import { registerOnboarding } from './onboarding.js';
 import { registerLicensing } from './licensing.js';
 import { registerOperations } from './operations.js';
-import { checkPassword, decryptSecret, hashPassword, newPassword, newToken, tokenHash, validTotpStep } from './security.js';
+import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { HttpError, requireValue } from './errors.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { builtInRoles, moduleDefinitions, permissions, type ModuleKey, type Permission } from '../../../packages/shared/src/modules.js';
@@ -101,15 +101,12 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     if (!user || !valid) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
     const token = newToken();
     await db.tx(async (sql) => {
-      // Serializa MFA y revalida cambios/revocación durante la verificación Argon2.
-      const latest = requireValue((await sql.query<User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number }>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
+      // Serializa la sesión con la contraseña verificada y revalida cambios o revocación.
+      // Decisión del propietario: las cuentas de superadmin entran solo con contraseña.
+      // El secreto TOTP sigue cifrado en la base y la activación de fundadores aún lo exige;
+      // restaurar la verificación TOTP de login en este punto la reactiva.
+      const latest = requireValue((await sql.query<User & { password_hash: string }>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
       if (latest.password_hash !== user.password_hash) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
-      if (latest.platform_admin) {
-        if (!latest.mfa_secret || !options.mfaKey || !body.code) throw new HttpError(401, 'MFA_REQUIRED', 'Introduce el código de tu autenticador');
-        const step = validTotpStep(decryptSecret(latest.mfa_secret, options.mfaKey), body.code, Number(latest.mfa_last_step));
-        if (step === null) throw new HttpError(401, 'INVALID_MFA', 'Código inválido o ya utilizado');
-        await sql.query('UPDATE auth_users SET mfa_last_step=$1 WHERE id=$2', [step, user.id]);
-      }
       await sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')", [tokenHash(token), user.id]);
     });
     reply.header('Cache-Control', 'no-store');
