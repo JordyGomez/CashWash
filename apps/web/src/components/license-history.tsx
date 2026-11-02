@@ -1,7 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { useResource } from '../lib/client';
-import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import {
+  billingCycles, formatMoney, licensePrice, licenseStates, paymentMethods,
+  type CommercialLicense,
+} from '../lib/licenses';
 import type { Page } from '../lib/types';
 import { moduleNames } from '../lib/modules';
 import { Loading, Notice } from './ui';
@@ -23,6 +26,10 @@ type Event = {
     reason?: string;
     before?: Snapshot;
     after?: Snapshot;
+    payment?: {
+      id: string; amountMinor: number; currency: string; method: string;
+      reference: string | null; periodStart: string; periodEnd: string;
+    };
     terms?: {
       status: string; expiresAt: string; maxBranches: number; maxEmployees: number; modules: string[];
       commercial?: { planName: string; billingCycle: string; priceMinor: number | null; currency: string };
@@ -73,8 +80,20 @@ export function LicenseHistory({ company, onClose }: {
         events.data?.items.map((event) => {
           const after = event.details.after ?? approvedTerms(event);
           return <article className="license-event" key={event.id}>
-            <h3>{event.action === 'license.approved' ? 'Licencia aprobada' : 'Condiciones actualizadas'}</h3>
+            <h3>
+              {event.details.payment
+                ? 'Pago registrado y licencia renovada'
+                : event.action === 'license.approved' ? 'Licencia aprobada' : 'Condiciones actualizadas'}
+            </h3>
             <p>{date(event.created_at)} · {event.actor_name}</p>
+            {event.details.payment && (
+              <p>
+                {formatMoney(event.details.payment.amountMinor, event.details.payment.currency)} ·{' '}
+                {paymentMethods[event.details.payment.method] ?? event.details.payment.method}
+                {event.details.payment.reference ? ' · Ref. ' + event.details.payment.reference : ''}
+                {' · '}cubre hasta {date(event.details.payment.periodEnd)}
+              </p>
+            )}
             <p>{event.details.reason ?? (event.action === 'license.approved' ? 'Activación mediante invitación autorizada.' : 'Motivo no registrado en este evento.')}</p>
             {after && <Conditions snapshot={after} />}
             {event.details.before && <details>

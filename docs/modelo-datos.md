@@ -41,3 +41,7 @@ Facturas: restricciones únicas por tenant/tipo/secuencia, inmutabilidad y notas
 ## Áreas de lavado 0.8
 
 wash_bays es un recurso por empresa/sucursal con nombre único sin distinguir mayúsculas, capacidad positiva, active y version. Usa FORCE RLS y referencias compuestas; runtime no puede eliminar áreas. wash_orders.bay_id referencia empresa/sucursal/área, mientras bay conserva el texto histórico. Las reservas se cuentan desde órdenes no terminales y se verifican bajo bloqueo transaccional. El catálogo y la asignación generan auditoría. La migración 006 conserva datos anteriores y agrupa ubicaciones antiguas sin modificar snapshots de órdenes.
+
+## Cobros manuales de suscripción 007
+
+`subscription_payments` guarda cada cobro que LosYordis registra a mano: empresa, quién lo registró, importe en centavos (bigint), moneda DOP o USD, medio, referencia y nota opcionales, plan y período de cobro al momento del pago, períodos pagados, inicio y fin del período cubierto, clave de idempotencia y huella de la solicitud. Es única por empresa y clave, con RLS forzado, `SELECT` e `INSERT` para el rol de ejecución y un trigger que impide `UPDATE` y `DELETE`. El índice `(tenant_id, recorded_at DESC, id DESC)` sirve la lista paginada. No guarda datos de tarjeta.

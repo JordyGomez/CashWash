@@ -68,3 +68,9 @@ El historial conserva los permisos por empresa, sucursal y asignación; los lava
 Catálogo de áreas por sucursal con nombre, capacidad, activación y versión; ocupación calculada de órdenes reales. Recepción y asignación seleccionan áreas registradas, con reserva atómica y capacidad ante concurrencia. El área queda libre al entregar, cancelar o reasignar. Se bloquean desactivaciones ocupadas y reducciones por debajo de la ocupación. Auditoría de cambios y nombres históricos conservados. Funciona sin el módulo de empleados.
 
 Migración 006 conserva ubicaciones antiguas e idempotencia; la capacidad inicial admite órdenes activas heredadas. No se cambian contratos, precios, estados ni sesiones. Equipos/grupos de trabajo, paquetes y sincronización push continúan pendientes. Supabase permanece a cargo de Yordi Lewis.
+
+## Cobro manual de suscripciones (migración 007)
+
+LosYordis registra en `/superadmin` los cobros de suscripción recibidos fuera del sistema y la licencia se renueva con un cálculo del servidor: pago con revisión previa, claves de idempotencia, versión de licencia, auditoría en el historial y un registro append-only aislado por empresa. El listado de empresas muestra los días para el vencimiento, filtra por vencimiento y ofrece un recordatorio listo para copiar. Esquema 7.
+
+Pendientes: cobro automático con un proveedor, recordatorios enviados desde el sistema (no hay correo ni WhatsApp), anulación de pagos, historial de pagos visible para el propietario, recibos imprimibles, catálogo reutilizable de planes y facturación fiscal.

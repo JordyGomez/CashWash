@@ -8,6 +8,7 @@ import type { User, License, Context } from './context.js';
 import { registerBilling } from './billing.js';
 import { registerOnboarding } from './onboarding.js';
 import { registerLicensing } from './licensing.js';
+import { registerSubscriptionPayments } from './subscription-payments.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { HttpError, requireValue } from './errors.js';
@@ -250,6 +251,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     return sql.query('SELECT id,actor_id,action,resource_id,details,created_at FROM audit_events ORDER BY created_at DESC,id LIMIT $1', [query.limit]);
   }));
   registerLicensing(app, db, currentUser, audit);
+  registerSubscriptionPayments(app, db, currentUser, audit);
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

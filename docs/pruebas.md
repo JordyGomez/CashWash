@@ -62,3 +62,9 @@ Los cuatro recorridos de navegador están verificados: el flujo operativo consul
 94 verificaciones aprobadas con PGlite y 94 con PostgreSQL 17. Se comprueban áreas por empresa/sucursal, nombres únicos, paginación, reserva concurrente en recepción y reasignación, idempotencia sin doble ocupación, restricciones de capacidad y desactivación, snapshots al renombrar, permisos, auditoría, archivo y licencia suspendida. El upgrade persistente desde 0.7 conserva ubicaciones, precios, estados, versiones, historial y hash de idempotencia, y admite repetir una recepción anterior tras actualizar y reabrir.
 
 Los cuatro recorridos de navegador están verificados; el operativo crea un área, la selecciona al recibir, mantiene la asignación de personal, entrega y comprueba liberación/desactivación. Typecheck, build, persistencia/reintento compilado y runtime integrado Vercel con PostgreSQL efímero aprobados. Datos de pruebas efímeros, separados de producción.
+
+## Verificación del cobro manual (migración 007)
+
+105 verificaciones aprobadas con PGlite, sin fallidas ni omitidas. Las 11 nuevas cubren vista previa sin escritura, renovación mensual, anual y personalizada con los meses sumados en la zona horaria del negocio, renovación desde hoy de una licencia vencida con escrituras restablecidas, repetición idempotente y conflicto de clave, versión obsoleta, licencia cancelada, validación de importes, medios, referencias y períodos, acceso exclusivo de superadmin, paginación por cursor, aislamiento por empresa e inmutabilidad frente a `UPDATE` y `DELETE`. La prueba de actualización exige ahora las versiones 1 a 7.
+
+Los seis recorridos de navegador están verificados. El del fundador registra un pago desde `/superadmin`: revisa el período, confirma, comprueba que el dueño ve la licencia renovada, consulta la lista de pagos y el evento en el historial. `test:postgres` y `test:vercel` se ejecutan en CI con PostgreSQL 17. Datos exclusivamente efímeros.
