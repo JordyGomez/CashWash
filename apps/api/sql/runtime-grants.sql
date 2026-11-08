@@ -26,3 +26,19 @@ REVOKE DELETE, TRUNCATE ON wash_bays FROM cashwash_runtime;
 
 GRANT SELECT, INSERT ON subscription_payments TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON subscription_payments FROM cashwash_runtime;
+
+-- 0.9 (migración 008)
+GRANT SELECT, UPDATE ON payment_reminder_settings TO cashwash_runtime;
+REVOKE INSERT, DELETE, TRUNCATE ON payment_reminder_settings FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON payment_reminders TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON payment_reminders FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON platform_job_runs TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON platform_job_runs FROM cashwash_runtime;
+GRANT SELECT, UPDATE ON platform_beneficiaries TO cashwash_runtime;
+REVOKE INSERT, DELETE, TRUNCATE ON platform_beneficiaries FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON revenue_allocations TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON revenue_allocations FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON fiscal_profiles, fiscal_sequences, fiscal_documents TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON fiscal_profiles, fiscal_sequences, fiscal_documents FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON payment_terminals, terminal_payment_intents TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON payment_terminals, terminal_payment_intents FROM cashwash_runtime;

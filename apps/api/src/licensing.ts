@@ -30,8 +30,14 @@ export function registerLicensing(
       maxEmployees: z.number().int().min(1).max(10000),
       modules: z.array(z.enum(Object.keys(moduleDefinitions) as [ModuleKey, ...ModuleKey[]])).max(18),
       commercial: commercialTerms.optional(),
+      // Fecha acordada del próximo cobro; null = coincide con el vencimiento. Omitir conserva.
+      nextPaymentAt: z.iso.datetime().nullable().optional(),
+      autoRenew: z.boolean().optional(),
+      paymentReminders: z.boolean().optional(),
       reason: z.string().trim().min(10).max(500),
     }).strict().parse(request.body);
+    // Sin un cobro recurrente real no se puede anunciar renovación automática al cliente.
+    if (body.autoRenew) throw new HttpError(409, 'AUTO_RENEW_UNAVAILABLE', 'La renovación automática requiere un proveedor de cobro recurrente configurado; todavía no existe');
     if (!body.modules.includes('operations'))
       throw new HttpError(400, 'ESSENTIAL_MODULE', 'La licencia debe incluir operaciones');
     const result = await db.tx(async (sql) => {
@@ -45,10 +51,13 @@ export function registerLicensing(
       const row = (await sql.query(
         `UPDATE licenses SET status=$1,expires_at=$2,grace_until=$3,max_branches=$4,
          max_employees=$5,entitled_modules=$6,approved_at=now(),approved_by=$7,updated_at=now(),
-         plan_name=$8,billing_cycle=$9,price_minor=$10,currency=$11,version=version+1 RETURNING *`,
+         plan_name=$8,billing_cycle=$9,price_minor=$10,currency=$11,
+         next_payment_at=CASE WHEN $12::boolean THEN $13::timestamptz ELSE next_payment_at END,
+         auto_renew=false,payment_reminders=coalesce($14,payment_reminders),version=version+1 RETURNING *`,
         [body.status, body.expiresAt, body.graceUntil, body.maxBranches, body.maxEmployees,
           JSON.stringify([...new Set(body.modules)]), user.id, commercial.planName,
-          commercial.billingCycle, commercial.priceMinor, commercial.currency],
+          commercial.billingCycle, commercial.priceMinor, commercial.currency,
+          body.nextPaymentAt !== undefined, body.nextPaymentAt ?? null, body.paymentReminders ?? null],
       ))[0];
       await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, {
         reason: body.reason, before, after: row,

@@ -8,8 +8,8 @@ export interface Database {
   tx<T>(work: (sql: Sql) => Promise<T>, tenantId?: string): Promise<T>;
   close(): Promise<void>;
 }
-export const schemaVersion = 7;
-const migrations = ['001_platform.sql', '002_wash_operations.sql', '003_cash_payments.sql', '004_controlled_access.sql', '005_license_commercial_terms.sql', '006_wash_bays.sql', '007_subscription_payments.sql'];
+export const schemaVersion = 8;
+const migrations = ['001_platform.sql', '002_wash_operations.sql', '003_cash_payments.sql', '004_controlled_access.sql', '005_license_commercial_terms.sql', '006_wash_bays.sql', '007_subscription_payments.sql', '008_platform_commercial.sql'];
 const runtimeGrants = () => readFile(new URL('../sql/runtime-grants.sql', import.meta.url), 'utf8');
 async function applyMigrations(sql: Sql, exec: (text: string) => Promise<unknown>) {
   const exists = (await sql.query<{ name: string | null }>("SELECT to_regclass('public.schema_migrations') AS name"))[0]?.name;

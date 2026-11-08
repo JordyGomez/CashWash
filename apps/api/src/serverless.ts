@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { connectDatabase } from './database.js';
+import { emailProviderFromEnv } from './email.js';
 
 // Una instancia por proceso caliente: sin puerto TCP ni almacenamiento efímero.
 let pending: ReturnType<typeof initialize> | undefined;
@@ -9,7 +10,9 @@ async function initialize() {
     throw new Error('MFA_ENCRYPTION_KEY válida es obligatoria en producción');
   const db = await connectDatabase({ url: process.env.DATABASE_URL, production: true });
   try {
-    const app = await buildApp(db, { mfaKey });
+    const vercelHost = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_URL;
+    const appOrigin = process.env.WEB_ORIGIN ?? (vercelHost ? 'https://' + vercelHost : 'http://127.0.0.1:3000');
+    const app = await buildApp(db, { mfaKey, email: emailProviderFromEnv(), appOrigin, cronSecret: process.env.CRON_SECRET });
     await app.ready();
     return app;
   } catch (error) {

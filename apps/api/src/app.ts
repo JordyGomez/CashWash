@@ -9,6 +9,15 @@ import { registerBilling } from './billing.js';
 import { registerOnboarding } from './onboarding.js';
 import { registerLicensing } from './licensing.js';
 import { registerSubscriptionPayments } from './subscription-payments.js';
+import { registerRegistration } from './registration.js';
+import { registerTrials } from './trials.js';
+import { registerReminders } from './reminders.js';
+import { registerPlatformMetrics } from './platform-metrics.js';
+import { registerRevenue } from './revenue.js';
+import { registerSubscription, subscriptionSummary } from './subscription.js';
+import { registerFiscal } from './fiscal.js';
+import { registerTerminals } from './terminals.js';
+import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { HttpError, requireValue } from './errors.js';
@@ -28,7 +37,17 @@ export function licenseAllowsWrites(license: License, now = Date.now()): boolean
   if (['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(license.status) && new Date(license.expires_at).getTime() > now) return true;
   return ['PAST_DUE', 'GRACE_PERIOD'].includes(license.status) && license.grace_until !== null && new Date(license.grace_until).getTime() > now;
 }
-export async function buildApp(db: Database, options: { mfaKey?: string; logger?: boolean } = {}) {
+export type AppOptions = {
+  mfaKey?: string; logger?: boolean;
+  /** Proveedor de correo de los recordatorios; sin configurar no se envía nada. */
+  email?: EmailProvider;
+  /** Origen público de la web para los enlaces de los correos. */
+  appOrigin?: string;
+  /** Secreto del trabajo programado; sin él la ruta interna responde 404. */
+  cronSecret?: string;
+};
+export async function buildApp(db: Database, options: AppOptions = {}) {
+  const email = options.email ?? unconfiguredEmail, appOrigin = options.appOrigin ?? 'http://127.0.0.1:3000';
   const app = Fastify({ logger: options.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'], level: 'info' } : false, bodyLimit: 32768, trustProxy: false });
   await app.register(helmet);
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute', keyGenerator: async (request) => {
@@ -85,7 +104,7 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
   });
   app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: appVersion, schemaVersion }; });
-  app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured' } }));
+  app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured', email: email.configured ? 'configured' : 'not_configured' } }));
 
   registerOnboarding(app, db, options, currentUser, audit);
   app.post('/v1/auth/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
@@ -126,6 +145,8 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
         tenant,
         permissions: c.permissions,
         license: { status: c.license.status, expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) },
+        // Aviso discreto de próximo pago: solo para quien administra el negocio.
+        subscriptionNotice: c.permissions.includes('tenant.write') ? subscriptionSummary(c.license).notice : null,
         modules: await moduleSnapshot(sql, c),
         observedAt: new Date().toISOString(),
       };
@@ -151,7 +172,12 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
     }, user.tenant_id ?? undefined);
     return reply.code(204).send();
   });
-  app.get('/v1/tenant', (request) => tenantAction(request, 'tenant.read', false, async (sql, c) => ({ tenant: requireValue((await sql.query('SELECT * FROM tenants'))[0]), license: { ...c.license, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) } })));
+  app.get('/v1/tenant', (request) => tenantAction(request, 'tenant.read', false, async (sql, c) => {
+    // Lavadores y cajeros tienen tenant.read: ven límites y estado, no el precio ni las fechas de cobro.
+    const manager = c.permissions.includes('tenant.write');
+    const { price_minor: price, next_payment_at: nextPaymentAt, ...license } = c.license;
+    return { tenant: requireValue((await sql.query('SELECT * FROM tenants'))[0]), license: { ...license, ...(manager ? { price_minor: price, next_payment_at: nextPaymentAt } : { price_minor: null }), readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) } };
+  }));
   app.patch('/v1/tenant', (request) => tenantAction(request, 'tenant.write', true, async (sql, c) => {
     const body = settingSchema.parse(request.body);
     const before = (await sql.query('SELECT * FROM tenants'))[0];
@@ -253,6 +279,14 @@ export async function buildApp(db: Database, options: { mfaKey?: string; logger?
   }));
   registerLicensing(app, db, currentUser, audit);
   registerSubscriptionPayments(app, db, currentUser, audit);
+  registerRegistration(app, db, currentUser, audit);
+  registerTrials(app, db, currentUser, audit);
+  registerReminders(app, db, currentUser, { email, appOrigin, cronSecret: options.cronSecret });
+  registerPlatformMetrics(app, db, currentUser, { email, cronSecret: options.cronSecret });
+  registerRevenue(app, db, currentUser);
+  registerSubscription(app, tenantAction);
+  registerFiscal(app, tenantAction);
+  registerTerminals(app, tenantAction, audit);
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

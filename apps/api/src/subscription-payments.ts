@@ -4,6 +4,8 @@ import { z } from 'zod';
 import type { Audit, User } from './context.js';
 import type { Database, Sql } from './database.js';
 import { HttpError, requireValue } from './errors.js';
+import { cycleMonths, type BillingCycle } from './commercial.js';
+import { recordAllocations } from './revenue.js';
 
 // Cobros manuales: LosYordis registra lo que recibe fuera del sistema y la licencia se renueva.
 // No hay proveedor de pagos, webhooks ni datos de tarjeta; el registro es interno y append-only.
@@ -34,7 +36,7 @@ const listSchema = z.object({
 
 type License = Record<string, unknown> & {
   version: number; status: string; expires_at: Date | string;
-  billing_cycle: 'MONTHLY' | 'ANNUAL' | 'CUSTOM'; plan_name: string;
+  billing_cycle: BillingCycle; plan_name: string;
 };
 type Payment = {
   id: string; recorded_by: string; recorded_at: Date | string; amount_minor: number;
@@ -79,7 +81,7 @@ export function registerSubscriptionPayments(
     if (!custom && input.periodEnd !== undefined)
       throw new HttpError(400, 'PERIOD_END_NOT_ALLOWED', 'Esta licencia se renueva por períodos; indica cuántos pagó');
     const periods = custom ? 1 : (input.periods ?? 1);
-    const months = custom ? null : periods * (license.billing_cycle === 'ANNUAL' ? 12 : 1);
+    const months = custom ? null : periods * cycleMonths[license.billing_cycle as Exclude<BillingCycle, 'CUSTOM'>];
     const row = (await sql.query<{ period_start: Date | string; period_end: Date | string }>(
       `WITH base AS (SELECT greatest(now(), $1::timestamptz) AS start, (SELECT timezone FROM tenants) AS tz)
        SELECT start AS period_start,
@@ -142,9 +144,14 @@ export function registerSubscriptionPayments(
       ))[0]!;
       const after = (await sql.query(
         `UPDATE licenses SET status='ACTIVE',expires_at=$1,grace_until=NULL,approved_at=now(),approved_by=$2,
-           updated_at=now(),version=version+1 RETURNING *`,
+           next_payment_at=NULL,updated_at=now(),version=version+1 RETURNING *`,
         [p.end.toISOString(), user.id],
       ))[0];
+      // El pago confirma la fecha anterior: sus avisos pendientes ya no corresponden.
+      await sql.query(
+        `UPDATE payment_reminders SET status='CANCELLED',status_reason='Pago registrado',updated_at=now(),locked_until=NULL
+         WHERE tenant_id=$1 AND status IN ('PENDING','SENDING')`, [tenantId]);
+      await recordAllocations(sql, { tenantId, paymentId: payment.id, grossMinor: body.amountMinor, currency: body.currency, actorId: user.id });
       const amount = (body.amountMinor / 100).toFixed(2);
       await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, {
         reason: 'Pago manual por ' + methodNames[body.method] + ' de ' + amount + ' ' + body.currency +
