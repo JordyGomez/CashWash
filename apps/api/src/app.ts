@@ -18,6 +18,8 @@ import { registerSubscription, subscriptionSummary } from './subscription.js';
 import { registerFiscal } from './fiscal.js';
 import { registerTerminals } from './terminals.js';
 import { registerTenantDeletion } from './tenant-deletion.js';
+import { isSupportAccount, registerSupport, supportRoleName, supportState } from './support.js';
+import { registerInsights } from './insights.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
@@ -69,7 +71,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   async function currentUser(request: FastifyRequest, allowPasswordChange = false): Promise<User> {
     const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '');
     if (!match) throw new HttpError(401, 'UNAUTHENTICATED', 'Inicia sesión para continuar');
-    const user = await db.tx(async (sql) => (await sql.query<User>('SELECT u.id,u.email,u.display_name,u.tenant_id,u.branch_id,u.role_id,u.platform_admin,u.must_change_password FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [tokenHash(match[1]!) ]))[0]);
+    const user = await db.tx(async (sql) => (await sql.query<User>('SELECT u.id,u.email,u.display_name,u.tenant_id,u.branch_id,u.role_id,u.platform_admin,u.must_change_password,u.support_admin_id FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [tokenHash(match[1]!) ]))[0]);
     requireValue(user, 401, 'UNAUTHENTICATED');
     if (user!.must_change_password && !allowPasswordChange) throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', 'Cambia tu contraseña inicial');
     return user!;
@@ -150,6 +152,8 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
         license: { status: c.license.status, expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) },
         // Aviso discreto de próximo pago: solo para quien administra el negocio.
         subscriptionNotice: c.permissions.includes('tenant.write') ? subscriptionSummary(c.license).notice : null,
+        // Modo soporte: «self» para quien ayuda, «observed» para el equipo del negocio (el ojito).
+        support: await supportState(sql, c.user),
         modules: await moduleSnapshot(sql, c),
         observedAt: new Date().toISOString(),
       };
@@ -157,12 +161,16 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     return reply.header('Cache-Control', 'no-store').send(result);
   });
   app.post('/v1/auth/logout', async (request, reply) => {
-    await currentUser(request, true);
+    const user = await currentUser(request, true);
     await db.tx((sql) => sql.query('DELETE FROM auth_sessions WHERE token_hash=$1', [tokenHash(request.headers.authorization!.slice(7))]));
+    // Cerrar sesión con la cuenta de soporte también termina el acceso de soporte (apaga el ojito).
+    if (isSupportAccount(user) && user.tenant_id)
+      await db.tx((sql) => sql.query("UPDATE support_sessions SET ended_at=now(),ended_reason='ENDED' WHERE support_user_id=$1 AND ended_at IS NULL", [user.id]), user.tenant_id);
     return reply.code(204).send();
   });
   app.post('/v1/auth/password', async (request, reply) => {
     const user = await currentUser(request, true);
+    if (isSupportAccount(user)) throw new HttpError(403, 'SUPPORT_ACCOUNT', 'La cuenta de soporte no tiene contraseña propia');
     const body = z.object({ currentPassword: z.string().min(1).max(128), newPassword: password }).strict().parse(request.body);
     if (body.currentPassword === body.newPassword) throw new HttpError(400, 'PASSWORD_UNCHANGED', 'Elige una contraseña nueva');
     const encoded = await hashPassword(body.newPassword);
@@ -207,11 +215,11 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     });
     return reply.code(201).send(result);
   });
-  app.get('/v1/roles', (request) => tenantAction(request, 'employees.read', false, (sql) => sql.query('SELECT id,name,permissions,system_role FROM roles ORDER BY name')));
+  app.get('/v1/roles', (request) => tenantAction(request, 'employees.read', false, (sql) => sql.query('SELECT id,name,permissions,system_role FROM roles WHERE name<>$1 ORDER BY name', [supportRoleName])));
   app.post('/v1/roles', async (request, reply) => {
     const row = await tenantAction(request, 'roles.write', true, async (sql, c) => {
       const body = z.object({ name: label, permissions: z.array(z.enum(permissions)).max(permissions.length) }).strict().parse(request.body);
-      if (Object.hasOwn(builtInRoles, body.name)) throw new HttpError(400, 'RESERVED_ROLE', 'Nombre reservado');
+      if (Object.hasOwn(builtInRoles, body.name) || body.name === supportRoleName) throw new HttpError(400, 'RESERVED_ROLE', 'Nombre reservado');
       if (body.permissions.some((p) => !c.permissions.includes(p))) throw new HttpError(403, 'FORBIDDEN', 'No puedes conceder permisos que no tienes');
       const result = (await sql.query('INSERT INTO roles(id,tenant_id,name,permissions) VALUES ($1,$2,$3,$4) RETURNING id,name,permissions', [randomUUID(), c.user.tenant_id, body.name, JSON.stringify([...new Set(body.permissions)])]))[0];
       await audit(sql, c.user, 'role.created', result!.id as string);
@@ -221,7 +229,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   });
   app.get('/v1/employees', (request) => tenantAction(request, 'employees.read', false, async (sql, c) => {
     await requireEmployees(sql, c);
-    return sql.query('SELECT id,email,display_name,branch_id,role_id,active,must_change_password FROM auth_users WHERE tenant_id=$1 AND ($2::uuid IS NULL OR branch_id=$2) ORDER BY display_name', [c.user.tenant_id, c.user.branch_id]);
+    return sql.query('SELECT id,email,display_name,branch_id,role_id,active,must_change_password FROM auth_users WHERE tenant_id=$1 AND support_admin_id IS NULL AND ($2::uuid IS NULL OR branch_id=$2) ORDER BY display_name', [c.user.tenant_id, c.user.branch_id]);
   }));
   app.post('/v1/employees', async (request, reply) => {
     const result = await tenantAction(request, 'employees.write', true, async (sql, c) => {
@@ -230,9 +238,9 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
       if (c.user.branch_id && c.user.branch_id !== body.branchId) throw new HttpError(403, 'BRANCH_FORBIDDEN', 'Sucursal no autorizada');
       requireValue((await sql.query('SELECT id FROM branches WHERE id=$1', [body.branchId]))[0]);
       const role = requireValue((await sql.query<{ name: string; permissions: Permission[] }>('SELECT name,permissions FROM roles WHERE id=$1', [body.roleId]))[0]);
-      if (role.name === 'OWNER' || role.permissions.some((p) => !c.permissions.includes(p))) throw new HttpError(403, 'ROLE_ESCALATION', 'No puedes asignar ese rol');
+      if (role.name === 'OWNER' || role.name === supportRoleName || role.permissions.some((p) => !c.permissions.includes(p))) throw new HttpError(403, 'ROLE_ESCALATION', 'No puedes asignar ese rol');
       await sql.query('SELECT tenant_id FROM licenses FOR UPDATE');
-      const count = (await sql.query<{ count: number }>('SELECT count(*)::int AS count FROM auth_users WHERE tenant_id=$1 AND active', [c.user.tenant_id]))[0]!.count;
+      const count = (await sql.query<{ count: number }>('SELECT count(*)::int AS count FROM auth_users WHERE tenant_id=$1 AND active AND support_admin_id IS NULL', [c.user.tenant_id]))[0]!.count;
       if (count >= c.license.max_employees) throw new HttpError(403, 'EMPLOYEE_LIMIT', 'Alcanzaste el límite de empleados');
       const initialPassword = newPassword(), userId = randomUUID();
       const login = 'empleado.' + userId.slice(0, 8) + '@' + c.user.tenant_id + '.cashwash.local';
@@ -246,7 +254,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     const result = await tenantAction(request, 'employees.write', true, async (sql, c) => {
       await requireEmployees(sql, c);
       const userId = id.parse((request.params as { id: string }).id);
-      const employee = requireValue((await sql.query<{ role_id: string }>('SELECT role_id FROM auth_users WHERE id=$1 AND tenant_id=$2 AND ($3::uuid IS NULL OR branch_id=$3) FOR UPDATE', [userId, c.user.tenant_id, c.user.branch_id]))[0]);
+      const employee = requireValue((await sql.query<{ role_id: string }>('SELECT role_id FROM auth_users WHERE id=$1 AND tenant_id=$2 AND support_admin_id IS NULL AND ($3::uuid IS NULL OR branch_id=$3) FOR UPDATE', [userId, c.user.tenant_id, c.user.branch_id]))[0]);
       const target = requireValue((await sql.query<{ name: string; permissions: Permission[] }>('SELECT name,permissions FROM roles WHERE id=$1', [employee.role_id]))[0]);
       if (target.name === 'OWNER' || target.permissions.some((p) => !c.permissions.includes(p))) throw new HttpError(403, 'ROLE_ESCALATION', 'No puedes restablecer esa cuenta');
       const initialPassword = newPassword();
@@ -291,6 +299,8 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   registerFiscal(app, tenantAction);
   registerTerminals(app, tenantAction, audit);
   registerTenantDeletion(app, db, currentUser, audit);
+  registerSupport(app, db, currentUser, tenantAction, audit);
+  registerInsights(app, tenantAction);
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

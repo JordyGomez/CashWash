@@ -8,9 +8,9 @@ import {
 import { LicenseHistory } from './license-history';
 import { PaymentForm, PaymentList } from './subscription-payments';
 import {
-  CompanyDetail, CreateCompanyPanel, DeletePanel, MetricsPanel, PlatformAuditPanel, RejectPanel, RemindersPanel, RevenuePanel, TrialPanel,
+  CompanyDetail, CreateCompanyPanel, DeletePanel, MetricsPanel, SupportPanel, PlatformAuditPanel, RejectPanel, RemindersPanel, RevenuePanel, TrialPanel,
 } from './platform-panels';
-import { Field, Loading, Notice } from './ui';
+import { Field, Icon, Loading, Notice } from './ui';
 
 type Terms = CommercialLicense & {
   version: number;
@@ -170,13 +170,14 @@ export function PlatformAdmin() {
     [detailFor, setDetailFor] = useState<Company | null>(null),
     [rejectFor, setRejectFor] = useState<Company | null>(null),
     [deleteFor, setDeleteFor] = useState<Company | null>(null),
+    [supportFor, setSupportFor] = useState<Company | null>(null),
     [creatingCompany, setCreatingCompany] = useState(false);
   const [paying, setPaying] = useState<Company | null>(null),
     [viewingPayments, setViewingPayments] = useState<Company | null>(null),
     [paymentsRevision, setPaymentsRevision] = useState(0),
     [filter, setFilter] = useState<ExpiryFilter | 'deleted'>('all');
   // Un solo panel de trabajo abierto a la vez.
-  function openPanel(panel: 'license' | 'pay' | 'payments' | 'trial' | 'detail' | 'reject' | 'delete' | 'none', company?: Company) {
+  function openPanel(panel: 'license' | 'pay' | 'payments' | 'trial' | 'detail' | 'reject' | 'delete' | 'support' | 'none', company?: Company) {
     setSelected(panel === 'license' ? (company ?? null) : null);
     setPaying(panel === 'pay' ? (company ?? null) : null);
     setViewingPayments(panel === 'payments' ? (company ?? null) : null);
@@ -184,6 +185,7 @@ export function PlatformAdmin() {
     setDetailFor(panel === 'detail' ? (company ?? null) : null);
     setRejectFor(panel === 'reject' ? (company ?? null) : null);
     setDeleteFor(panel === 'delete' ? (company ?? null) : null);
+    setSupportFor(panel === 'support' ? (company ?? null) : null);
     setCreatingCompany(false);
     setCreating(false);
     setIssued(null);
@@ -328,6 +330,7 @@ export function PlatformAdmin() {
           onStale={() => { setTrialFor(null); companies.refresh(); }} />
       )}
       {detailFor && <CompanyDetail key={detailFor.id} company={detailFor} onClose={() => setDetailFor(null)} onChanged={setSaved} />}
+      {supportFor && <SupportPanel company={supportFor} onClose={() => setSupportFor(null)} />}
       {deleteFor && <DeletePanel company={deleteFor} onClose={() => setDeleteFor(null)} onDone={finish} />}
       {rejectFor && (
         <RejectPanel company={rejectFor} onClose={() => setRejectFor(null)} onDone={finish}
@@ -445,7 +448,12 @@ export function PlatformAdmin() {
         </section>
       ) : (
         <section className="surface" key={company.id}>
-          <h3>{company.name}</h3>
+          <div className="company-title">
+            <h3>{company.name}</h3>
+            <button className="button small primary support-enter" disabled={busy} onClick={() => openPanel('support', company)}>
+              <Icon name="eye" size={15} /> Entrar al panel de {company.name}
+            </button>
+          </div>
           <p>
             {company.license.approved_at
               ? licenseStates[company.license.status]

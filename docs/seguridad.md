@@ -67,3 +67,12 @@ Pendiente: verificación de propiedad del correo en el autorregistro (requiere e
 ## Eliminación de empresas (0.10)
 
 Solo superadmin, con motivo, nombre exacto y confirmación en dos pasos. Ningún borrado físico: un trigger rechaza `DELETE` en `tenants` y el runtime perdió ese permiso. Una empresa eliminada queda congelada por triggers (empresa y licencia) y no puede recibir un código de acceso nuevo ni activar uno pendiente. El archivo de datos es append-only, excluye contraseñas, secretos TOTP y hashes de invitaciones, y su huella SHA-256 se calcula en la base.
+
+## Modo soporte (0.11)
+
+Decisión de los propietarios: un superadmin puede entrar al panel de cualquier empresa **sin pedir permiso**, pero nunca a escondidas.
+- Motivo obligatorio y duración fija (15, 30, 60 o 120 minutos); una nueva entrada reemplaza la anterior.
+- El negocio ve un ojito en la barra superior mientras dura (quién y hasta cuándo) y conserva el historial de accesos en Configuración. Cada acción queda firmada por «Soporte LosYordis (nombre)» en su auditoría; inicio y fin también quedan en la auditoría de plataforma.
+- La cuenta de soporte opera el negocio, pero no tiene `roles.write`, `employees.write`, `modules.write`, `tenant.write` ni `audit.read`, ni puede cambiar contraseña. No puede listarse, asignarse, restablecerse ni reutilizarse su rol.
+- El token de soporte solo viaja en cookie HttpOnly; la ruta que lo emite no está en la lista cerrada del BFF. Cerrar sesión en modo soporte revoca también la sesión guardada del superadmin.
+- No se puede entrar a empresas eliminadas.

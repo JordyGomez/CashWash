@@ -21,6 +21,8 @@ import { BrandMark } from './brand';
 import { MotionToggle } from './motion';
 import { Board } from './board';
 import { SubscriptionNoticeCard } from './subscription-notice';
+import { SupportBanner, SupportEye } from './support-indicator';
+import type { Command } from './command-palette';
 
 // Secondary modules are downloaded on demand; the shared shell and primary board stay ready.
 // Persistent boundaries below let a transition keep the current screen while code arrives.
@@ -34,6 +36,7 @@ const Reception = dynamic(() => import('./reception').then((m) => m.Reception));
 const Customers = dynamic(() => import('./people').then((m) => m.Customers));
 const Team = dynamic(() => import('./people').then((m) => m.Team));
 const Settings = dynamic(() => import('./settings').then((m) => m.Settings));
+const CommandPalette = dynamic(() => import('./command-palette').then((m) => m.CommandPalette), { ssr: false });
 
 const preloads = {
   board: () => import('./board'),
@@ -304,7 +307,19 @@ function Workspace({
   const [view, setView] = useState<View>('board'),
     [branchId, setBranchId] = useState(''),
     [mobileNav, setMobileNav] = useState(false),
+    [palette, setPalette] = useState(false),
     [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  // Búsqueda rápida: Ctrl/Cmd + K desde cualquier pantalla.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => {
     if (!navigating) visitedViews.current.add(view);
   }, [view, navigating]);
@@ -352,6 +367,17 @@ function Workspace({
     window.scrollTo({ top: 0 });
   }
   const canSeeSubscription = nav.some((n) => n.key === 'settings');
+  const supportSelf = session?.support?.mode === 'self';
+  const commands: Command[] = [
+    ...nav.map((item) => ({ id: 'go-' + item.key, label: item.text, hint: 'Ir a la sección', icon: item.icon, run: () => go(item.key) })),
+    ...(nav.some((n) => n.key === 'reception') && !session?.license.readOnly
+      ? [{ id: 'new-order', label: 'Recibir un vehículo', hint: 'Nueva recepción', icon: 'plus', keywords: 'orden lavado placa', run: () => go('reception') }]
+      : []),
+    ...(nav.some((n) => n.key === 'cash') ? [{ id: 'cash', label: 'Cobrar una orden', hint: 'Caja y cobros', icon: 'cash', keywords: 'pago recibo factura cobro', run: () => go('cash') }] : []),
+    ...(canSeeSubscription ? [{ id: 'sub', label: 'Ver mi licencia y próximo pago', hint: 'Configuración', icon: 'clock', keywords: 'suscripcion pago plan', run: openSubscription }] : []),
+    { id: 'theme', label: dark ? 'Usar tema claro' : 'Usar tema oscuro', icon: dark ? 'sun' : 'moon', keywords: 'tema oscuro claro', run: toggleTheme },
+    { id: 'password', label: 'Cambiar mi contraseña', icon: 'lock', keywords: 'acceso clave', run: () => go('password') },
+  ];
   function openSubscription() {
     if (!canSeeSubscription) return;
     go('settings');
@@ -491,6 +517,12 @@ function Workspace({
                 timeZone: session.tenant.timezone,
               })}
             </time>
+            <button type="button" className="palette-trigger" onClick={() => setPalette(true)} aria-label="Búsqueda rápida (Ctrl + K)">
+              <Icon name="search" size={15} />
+              <span>Buscar o ir a…</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            {session.support?.mode === 'observed' && <SupportEye support={session.support} />}
             <MotionToggle />
             <button
               className="icon-button"
@@ -526,6 +558,7 @@ function Workspace({
           </div>
         </header>
         <main id="main" className="main-content" tabIndex={-1} aria-busy={navigating}>
+          {session.support?.mode === 'self' && <SupportBanner support={session.support} tenantName={session.tenant.name} />}
           <Notice>{message || context.error || branches.error}</Notice>
           {session.license.readOnly && (
             <Notice kind="info">
@@ -541,6 +574,7 @@ function Workspace({
                   session={session}
                   branchId={branchId}
                   onReceive={() => go('reception')}
+                  onNavigate={(next) => { if (nav.some((n) => n.key === next)) go(next as View); }}
                   selectedOrder={selectedOrder}
                   onSelect={setSelectedOrder}
                 />
@@ -583,7 +617,8 @@ function Workspace({
             </Suspense>
           </div>
         </main>
-        {canSeeSubscription && (
+        {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+        {canSeeSubscription && !supportSelf && (
           <SubscriptionNoticeCard tenantId={session.tenant.id} notice={session.subscriptionNotice} onOpen={openSubscription} />
         )}
         <footer className="workspace-footer">

@@ -604,6 +604,7 @@ const auditNames: Record<string, string> = {
   'tenant.registration_rejected': 'Registro rechazado', 'owner_access.reissued': 'Nuevo código de acceso',
   'reminders.settings_updated': 'Recordatorios configurados', 'jobs.maintenance_run': 'Revisión manual ejecutada',
   'tenant.deleted': 'Empresa eliminada (datos archivados)',
+  'support.started': 'Entrada en modo soporte', 'support.ended': 'Salida del modo soporte',
   'beneficiary.updated': 'Beneficiario actualizado', 'allocation.transferred': 'Transferencia anotada', 'allocation.reconciled': 'Reparto conciliado',
 };
 export function PlatformAuditPanel() {
@@ -700,6 +701,53 @@ export function DeletePanel({ company, onClose, onDone }: { company: PanelCompan
           const result = await action.run(() => api<{ rowCounts: Record<string, number> }>('/platform/tenants/' + company.id + '/delete', { method: 'POST', body: { confirmName, reason } }));
           if (result) onDone(company.name + ' fue eliminada. Sus datos quedaron archivados y la eliminación registrada.');
         }} />
+    </PanelShell>
+  );
+}
+
+/** Entrar al panel de una empresa en modo soporte. El cliente verá el ojito mientras dure. */
+export function SupportPanel({ company, onClose }: { company: PanelCompany; onClose: () => void }) {
+  const [reason, setReason] = useState(''), [minutes, setMinutes] = useState('60');
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function start() {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/auth/support/start', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tenantId: company.id, reason, minutes: Number(minutes) }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message ?? 'No se pudo entrar en modo soporte');
+      window.location.href = '/';
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <PanelShell title={'Entrar al panel de ' + company.name} onClose={onClose}>
+      <Notice>{error}</Notice>
+      <div className="support-explainer">
+        <Icon name="eye" size={18} />
+        <p>
+          Verás y usarás el panel de {company.name} como su dueño, para ayudarle (por ejemplo, registrar un cobro).
+          No podrás cambiar contraseñas, roles, empleados, módulos ni los datos de la empresa. El cliente verá un ojito
+          mientras estés dentro y cada acción quedará firmada como «Soporte LosYordis» en su historial.
+        </p>
+      </div>
+      <Field label="Motivo del acceso"><textarea value={reason} onChange={(e) => setReason(e.target.value)} minLength={10} maxLength={500} placeholder="Ej.: El dueño pidió ayuda para cobrar la orden de la placa A123456" /></Field>
+      <Field label="Duración máxima">
+        <select value={minutes} onChange={(e) => setMinutes(e.target.value)}>
+          <option value="15">15 minutos</option>
+          <option value="30">30 minutos</option>
+          <option value="60">1 hora</option>
+          <option value="120">2 horas</option>
+        </select>
+      </Field>
+      <button type="button" className="button primary" disabled={busy || reason.trim().length < 10} onClick={() => void start()}>
+        {busy ? 'Entrando…' : 'Entrar en modo soporte'}
+      </button>
     </PanelShell>
   );
 }

@@ -42,6 +42,13 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 
 ## Sesiones
 
+### 2026-11-08 — Claude de Yordi Gómez — modo soporte y panel del dueño (0.11, migración 010)
+
+- Pedido de Yordi Gómez: entrar al panel de cada empresa para ayudar (por ejemplo, hacer un cobro) sin pedir permiso, pero con un indicador discreto para el cliente; y un panel de clientes más completo, intuitivo e interactivo.
+- Hecho: `apps/api/migrations/010_support_sessions.sql`, `apps/api/src/support.ts`, rutas BFF `app/api/auth/support/{start,end}`, ojito y franja (`support-indicator.tsx`), historial en Configuración; `apps/api/src/insights.ts` con resumen del día y primeros pasos (`insights.tsx`), búsqueda rápida Ctrl+K (`command-palette.tsx`); estilos en `refinements.css`.
+- Reglas: la cuenta de soporte no aparece en el equipo ni en operadores, no cuenta en límites, no se restablece y su rol está reservado.
+- Pruebas: `tests/support-insights.test.ts` y pasos nuevos en `tests/web/commercial.spec.ts`; `npm run check` 122/122, `test:postgres` 122/122, Playwright 7/7, `test:vercel`. JS inicial 510 570 bytes, 0 animaciones en reposo.
+
 ### 2026-11-08 08:05 UTC — Claude de Yordi Gómez — 0.10 publicada en producción
 
 - Autorizado por Yordi Gómez. Copia de seguridad previa (esquema 8: 1 empresa, 3 cuentas), migración 009 aplicada con `apps/api/sql/actualizar-produccion-0.10.sql` y despliegue de producción `dpl_9RJPahEb5XFvzzbVKrPv35qRKeUQ` (commit `351a289`).

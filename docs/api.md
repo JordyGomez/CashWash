@@ -164,3 +164,12 @@ Superadmin, no-store y auditadas:
 - `GET /v1/platform/tenants/:id/deletion[?include=snapshot]`: registro de la eliminación; con `include=snapshot` incluye la copia completa.
 - `GET /v1/platform/deletions`: últimas 100 eliminaciones, sin copias.
 - `GET /v1/platform/tenants` y `/overview` incluyen `deleted_at`. Cualquier cambio de licencia, prueba, pago o código de acceso sobre una empresa eliminada responde 409 `TENANT_DELETED`.
+
+## 0.11 — Modo soporte y panel del dueño
+
+- `POST /v1/platform/tenants/:id/support` `{reason, minutes: 15|30|60|120}` (superadmin): devuelve `{sessionId, expiresAt, tenantName, token}`. **No está en la lista del BFF**: solo la llama `POST /api/auth/support/start`, que guarda la sesión del superadmin en la cookie `cashwash_support_return` y deja la de soporte en la cookie de sesión; el token nunca llega a JavaScript. 409 `TENANT_DELETED` si la empresa fue eliminada.
+- `POST /v1/support/end` (cuenta de soporte): cierra el acceso. La web usa `POST /api/auth/support/end`, que además restaura la sesión del superadmin. `/v1/auth/logout` con una cuenta de soporte también cierra el acceso.
+- `GET /v1/support/sessions` (tenant.read): últimos 20 accesos con `admin_name`, `reason`, fechas y `active`.
+- `GET /v1/session/context` añade `support`: `{mode: 'self'|'observed', by, until}` o null.
+- `GET /v1/dashboard/today?branchId` (orders.read): `{totals, hourly, services, money}`; `money` solo con `billing.reports`; los lavadores solo ven sus órdenes.
+- `GET /v1/onboarding/progress` (tenant.write): siete pasos de configuración con `done` y la sección a la que llevan.

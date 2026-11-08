@@ -47,3 +47,7 @@ REVOKE DELETE, TRUNCATE ON payment_terminals, terminal_payment_intents FROM cash
 REVOKE DELETE, TRUNCATE ON tenants FROM cashwash_runtime;
 GRANT SELECT, INSERT ON tenant_deletions TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON tenant_deletions FROM cashwash_runtime;
+
+-- 0.11 (migración 010): historial de accesos de soporte, sin borrado.
+GRANT SELECT, INSERT, UPDATE ON support_sessions TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON support_sessions FROM cashwash_runtime;

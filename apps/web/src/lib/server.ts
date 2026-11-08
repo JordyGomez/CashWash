@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 export const sessionCookie = 'cashwash_session';
+/** Sesión del superadmin guardada mientras está en modo soporte dentro de una empresa. */
+export const supportReturnCookie = 'cashwash_support_return';
 export function webOrigin() {
   const vercelHost = process.env.VERCEL_ENV === 'production'
     ? process.env.VERCEL_PROJECT_PRODUCTION_URL

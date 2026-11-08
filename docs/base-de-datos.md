@@ -1,6 +1,6 @@
 # Base de datos de CashWash
 
-Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 9 (migraciones `001` a `009` en `apps/api/migrations/`).
+Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 10 (migraciones `001` a `010` en `apps/api/migrations/`).
 
 ## Ideas clave antes de empezar
 
@@ -163,6 +163,11 @@ Bitácora de cada ejecución del mantenimiento: `trigger` (SCHEDULE o MANUAL), `
 Una fila por empresa eliminada: `tenant_id` (único), `tenant_name`, `deleted_by`, `deleted_at`, `reason` (10–500 caracteres), `row_counts` (cuántas filas había en cada tabla), `snapshot` (copia JSON completa de todas sus tablas: empresa, sucursales, roles, licencia, módulos, auditoría, clientes, vehículos, servicios, órdenes e historial, caja, recibos, pagos de suscripción, datos fiscales, terminales, cuentas sin contraseñas ni secretos, invitaciones sin hashes, recordatorios y repartos) y `snapshot_sha256`, calculado por la base sobre el JSON guardado. Se verifica con `SELECT encode(sha256(snapshot::text::bytea),'hex') = snapshot_sha256 FROM tenant_deletions`. Append-only: el runtime solo puede leer e insertar y un trigger rechaza `UPDATE` y `DELETE`. Tabla de plataforma, accesible solo por superadmin.
 
 **Eliminar no borra nada.** Además del archivo, los datos originales siguen en sus tablas. Lo que cambia: las cuentas se desactivan (su correo pasa a `eliminado.<id>@cashwash.invalid` para que el original pueda volver a registrarse; el correo real queda en el archivo), se cierran sesiones e invitaciones, se cancelan recordatorios, la licencia pasa a CANCELLED y la empresa queda congelada.
+
+### `support_sessions` (0.11) — accesos de soporte de LosYordis
+Cada vez que un superadmin entra al panel de una empresa: `admin_id`, `admin_name`, `support_user_id` (la cuenta de soporte de esa empresa), `reason`, `started_at`, `expires_at` (máximo 2 horas), `ended_at` y `ended_reason` (ENDED o REPLACED). RLS por empresa: el dueño la consulta en Configuración. Solo puede cerrarse una vez; nada más cambia y no se borra.
+
+La cuenta de soporte es una fila de `auth_users` con `support_admin_id` (el superadmin al que pertenece), rol de sistema `LOSYORDIS_SUPPORT` y contraseña aleatoria que nadie conoce. Las acciones que hace llevan su nombre («Soporte LosYordis (…)») en la auditoría. No aparece en el equipo, no cuenta en el límite de personas, no se puede asignar a órdenes ni restablecer, y su rol no se ofrece al dueño.
 
 ## 5. Preparación fiscal e-CF (0.9, sin emisión)
 

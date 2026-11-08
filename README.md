@@ -2,6 +2,8 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
+**Estado 0.11.0:** modo soporte de LosYordis (entrar al panel de una empresa con ojito visible para el cliente, motivo, tiempo límite e historial), resumen del día con indicadores y llegadas por hora, guía de primeros pasos y búsqueda rápida Ctrl+K.
+
 **Estado 0.10.0:** eliminación de empresas por superadmin con archivo permanente e inmutable de todos sus datos y registro auditado de la eliminación.
 
 **Estado 0.9.0:** altas propias pendientes de aprobación y altas asistidas por LosYordis; pruebas gratis autorizadas (otorgar, extender, finalizar, convertir); ciclos trimestral y semestral; próxima fecha de pago separada del vencimiento con aviso discreto al propietario; recordatorios por correo programados en el servidor (proveedor pendiente de credenciales); reparto 50/50 de los cobros de suscripción; superadmin con métricas, recordatorios, ingresos y auditoría. Preparación DGII e-CF y terminales sin emisión ni cobros reales.

@@ -70,6 +70,36 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await owner.waitForTimeout(1600);
   await expect(owner.getByRole('status', { name: 'Aviso de suscripción' }), 'no reaparece en la misma etapa').toHaveCount(0);
 
+  // Modo soporte: LosYordis entra al panel del cliente, el cliente ve el ojito y todo queda registrado.
+  await page.getByRole('button', { name: 'Entrar al panel de ' + name, exact: true }).click();
+  const support = page.getByRole('region', { name: 'Entrar al panel de ' + name, exact: true });
+  await support.getByLabel('Motivo del acceso', { exact: true }).fill('La dueña pidió ayuda para registrar un cobro');
+  await support.getByRole('button', { name: 'Entrar en modo soporte', exact: true }).click();
+  await expect(page.getByText(/Modo soporte/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Resumen de hoy' })).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: '/tmp/cashwash-support-mode.png', animations: 'disabled' });
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Búsqueda rápida' });
+  await palette.getByLabel('Buscar sección o acción', { exact: true }).fill('cobr');
+  await expect(palette.getByRole('option', { name: /Cobrar una orden/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await owner.reload();
+  const eye = owner.getByRole('button', { name: 'LosYordis está revisando tu panel', exact: true });
+  await expect(eye).toBeVisible();
+  await eye.click();
+  await expect(owner.getByText(/Todo lo que haga queda registrado/)).toBeVisible();
+  await owner.screenshot({ path: '/tmp/cashwash-owner-eye.png', animations: 'disabled' });
+  await page.getByRole('button', { name: 'Salir del modo soporte', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Empresas y licencias', exact: true })).toBeVisible();
+  await owner.reload();
+  await expect(owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'LosYordis está revisando tu panel', exact: true })).toHaveCount(0);
+  await owner.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await expect(owner.getByRole('heading', { name: 'Accesos de soporte de LosYordis', exact: true })).toBeVisible();
+  await expect(owner.getByText(/La dueña pidió ayuda para registrar un cobro/)).toBeVisible();
+
   // Teléfono: el aviso y el superadmin caben sin desplazamiento horizontal.
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

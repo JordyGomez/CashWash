@@ -24,6 +24,8 @@ export type Session = {
   license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean };
   /** Aviso discreto de pago o fin de prueba; solo llega a quien administra el negocio. */
   subscriptionNotice?: SubscriptionNotice | null;
+  /** Modo soporte: «self» si eres soporte, «observed» si LosYordis está revisando el panel. */
+  support?: SupportState | null;
   modules: ModuleState[];
   observedAt: string;
 };
@@ -247,3 +249,4 @@ export type Subscription = {
   notice: SubscriptionNotice | null;
   payments: { recorded_at: string; amount_minor: number; currency: string; method: string; periods: number; period_start: string; period_end: string }[];
 };
+export type SupportState = { mode: 'self' | 'observed'; by: string | null; until: string | null };
