@@ -19,7 +19,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Ramas y PR al 2026-11-08**
 | Rama | Origen | Estado |
 | --- | --- | --- |
-| `main` | — | Hasta `0394193`. Producción ejecuta 0.10 (rama del PR #2, `351a289`) con la base en el esquema 9 desde el 2026-11-08 |
+| `main` | — | Hasta `0394193`. Producción ejecuta 0.11 (rama del PR #2, `a5f7c9b`) con la base en el esquema 10 desde el 2026-11-08 |
 | `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
 | `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
 | `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
@@ -41,6 +41,11 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 - Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-08 21:48 UTC — Claude de Yordi Gómez — 0.11 publicada en producción
+
+- Autorizado por Yordi Gómez. Copia previa (esquema 9: 1 empresa, 3 cuentas). Despliegue de producción `dpl_6BamKXZ4U251AWFq7FrbkkPnuony` (commit `a5f7c9b`) creado con `POST /v13/deployments`; al quedar READY con alias se aplicó `apps/api/sql/actualizar-produccion-0.11.sql`. El script se detenía sin tocar la base si el despliegue fallaba.
+- Verificado: `/api/health` → `0.11.0`, esquema 10; mismas filas; licencia ACTIVE; rutas nuevas responden 401 sin sesión.
 
 ### 2026-11-08 — Claude de Yordi Gómez — modo soporte y panel del dueño (0.11, migración 010)
 
