@@ -19,7 +19,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Ramas y PR al 2026-11-08**
 | Rama | Origen | Estado |
 | --- | --- | --- |
-| `main` | — | Hasta `0394193`. Producción ejecuta 0.11 (rama del PR #2, `a5f7c9b`) con la base en el esquema 10 desde el 2026-11-08 |
+| `main` | — | Hasta `0394193`. Producción ejecuta 0.12 (rama del PR #2, `9ec9980`) con la base en el esquema 11 desde el 2026-11-08 |
 | `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
 | `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
 | `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
@@ -41,6 +41,11 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 - Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-08 22:05 UTC — Claude de Yordi Gómez — 0.12 publicada en producción
+
+- Autorizado por Yordi Gómez. Copia previa (esquema 10). Despliegue `dpl_HRbxsTfdgvzoEnrwiR1QeZAcKDem` (commit `9ec9980`) y, al quedar listo, `apps/api/sql/actualizar-produccion-0.12.sql`.
+- Verificado: `/api/health` → `0.12.0`, esquema 11; mismas filas; `/terminos` responde. El propietario existente verá las novedades de 0.11 y 0.12 y deberá aceptar los términos al entrar.
 
 ### 2026-11-08 — Claude de Yordi Gómez — términos y novedades (0.12, migración 011)
 
