@@ -74,3 +74,9 @@ Migración 006 conserva ubicaciones antiguas e idempotencia; la capacidad inicia
 LosYordis registra en `/superadmin` los cobros de suscripción recibidos fuera del sistema y la licencia se renueva con un cálculo del servidor: pago con revisión previa, claves de idempotencia, versión de licencia, auditoría en el historial y un registro append-only aislado por empresa. El listado de empresas muestra los días para el vencimiento, filtra por vencimiento y ofrece un recordatorio listo para copiar. Esquema 7.
 
 Pendientes: cobro automático con un proveedor, recordatorios enviados desde el sistema (no hay correo ni WhatsApp), anulación de pagos, historial de pagos visible para el propietario, recibos imprimibles, catálogo reutilizable de planes y facturación fiscal.
+
+## 0.9: comercial, superadmin y preparación de integraciones (migración 008)
+
+Hecho: autorregistro con licencia pendiente, creación asistida con código de acceso, rechazo de registros, pruebas gratis (otorgar/extender/finalizar/convertir), ciclos trimestral y semestral, próxima fecha de pago separada del vencimiento, Mi licencia ampliada y aviso discreto, recordatorios por correo con cola, reintentos y cron, reparto 50/50 con anotación de transferencias, métricas y auditoría de plataforma, preparación e-CF (validadores, servicios, estructuras) y terminales (registro e interfaz, sin cobros). Pulido visual con CSS.
+
+Pendiente: credenciales de correo y `CRON_SECRET`, verificación de correo en el autorregistro, cobro recurrente con AZUL o CardNET, emisión e-CF real, adaptadores de terminal y CashWash Bridge, segundo factor de superadmin (decisión de los propietarios), recibos de suscripción y asesoría fiscal/legal del reparto.

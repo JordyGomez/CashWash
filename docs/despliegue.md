@@ -14,7 +14,7 @@ Variables privadas obligatorias en Production:
 
 El despliegue actual conserva temporalmente Neon Free en `iad1`. El destino elegido es el Supabase de Yordi Lewis; falta identificar y configurar su proyecto antes de migrar datos y cambiar DATABASE_URL. Sus variables con prefijo `CASHWASH_DB_` corresponden al aprovisionamiento del proveedor; `DATABASE_URL` usa credenciales separadas de runtime. La conexión propietaria se usa únicamente para aplicar las migraciones y `runtime-grants.sql`, nunca como conexión de la API. No ejecutar migraciones durante el build ni cada invocación. Las variables de producción no se comparten con Preview: antes de desplegar un preview funcional, conectar una base independiente y configurar su propia clave MFA.
 
-Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=7`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
+Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=8`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
 
 `npm run test:vercel`, después del build y con Docker, inicia Next.js con la API integrada y PostgreSQL efímero. Verifica salud real, registro, origen HTTPS de Preview, cookie Secure/HttpOnly, sesión y revocación sin publicar datos de prueba.
 
@@ -68,3 +68,15 @@ Preparar el build 0.8, aplicar la migración 006 y reaplicar runtime-grants.sql 
 ## Actualizar con la migración 007 (cobros manuales)
 
 La API se niega a arrancar si el esquema no coincide con su versión, así que el orden importa: aplicar la migración 007 con el migrador y reaplicar `runtime-grants.sql` con el propietario del esquema antes de activar el despliegue. Mantener `DATABASE_URL` y `MFA_ENCRYPTION_KEY`. Después, `/api/health` debe indicar `schemaVersion=7`. La migración solo añade la tabla `subscription_payments`; no modifica licencias ni contratos existentes. No migra a Supabase.
+
+## Actualizar a 0.9 (migración 008)
+
+1. Aplicar la migración 008 con `MIGRATION_DATABASE_URL` y reaplicar `apps/api/sql/runtime-grants.sql` con el propietario del esquema **antes** de publicar el build: la API no arranca si el esquema no es el 8.
+2. La migración no modifica licencias, contratos, pagos ni auditoría. Añade columnas con valores neutros (`next_payment_at` NULL, `auto_renew` false, `payment_reminders` true, `registration_source` INVITATION) y tablas nuevas. Crea los dos beneficiarios con 50 % cada uno y sin datos bancarios.
+3. Variables nuevas, todas opcionales y privadas (nunca `NEXT_PUBLIC`):
+   - `RESEND_API_KEY` y `EMAIL_FROM`: proveedor de correo de los recordatorios. `EMAIL_FROM` debe usar un dominio verificado en Resend. Sin ellas los avisos quedan pendientes con `EMAIL_PROVIDER_NOT_CONFIGURED`.
+   - `CRON_SECRET`: 32 o más caracteres aleatorios. Vercel Cron llama a `/api/cron/maintenance` una vez al día (`apps/web/vercel.json`, 12:17 UTC = 8:17 en Santo Domingo). Sin la variable la ruta responde 404.
+   - `JOBS_INTERVAL_MINUTES` (solo servidor propio con `npm start`): ejecuta el mismo mantenimiento dentro del proceso.
+4. Después de publicar, `/api/health` debe indicar `version=0.9.0` y `schemaVersion=8`. En `/superadmin` → Recordatorios se ve si el proveedor y el cron están configurados; «Ejecutar revisión ahora» prueba el trabajo sin esperar al cron.
+
+No se desplegó a producción desde esta sesión.

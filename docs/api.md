@@ -134,3 +134,25 @@ Rutas exclusivas de superadmin, bajo el contexto explícito de la empresa. Todas
 - `GET /v1/platform/tenants/:id/license/payments?limit=20&cursor=uuid`: `{items,hasMore,nextCursor}` del más reciente al más antiguo, con `recorded_by_name`.
 
 Errores específicos: 409 STALE_VERSION si la versión de la licencia cambió, 409 LICENSE_CANCELLED, 400 PERIOD_END_REQUIRED, PERIOD_END_NOT_ALLOWED, PERIOD_END_INVALID (no posterior al inicio) y PERIOD_TOO_LONG (más de 10 años). Un pago registrado agrega un evento `license.updated` al historial con `details.payment`.
+
+## 0.9 — Altas, pruebas, suscripción y plataforma
+
+Públicas (sin sesión, permitidas por el BFF):
+- `POST /v1/auth/signup` `{businessName, ownerName, email, password, phone?, rnc?}` → 201 `{tenantId, licenseStatus:'PENDING_APPROVAL'}`. 409 `SIGNUP_UNAVAILABLE` (correo en uso o reservado), 429 `SIGNUP_BUSY`.
+- `POST /v1/auth/owner-access` `{email, invitationCode, password}` → 201 `{tenantId}`. 403 `INVITATION_REQUIRED` si el código no es válido, ya se usó o fue revocado.
+
+Empresa (sesión):
+- `GET /v1/subscription` (tenant.write): plan, ciclo, precio, `expiresAt`, `nextPaymentAt`, `nextPaymentSource` (SCHEDULED|EXPIRY), `daysUntilPayment` (días de calendario en la zona del negocio), `autoRenew`, `notice` y últimos 6 pagos.
+- `GET /v1/session/context` añade `subscriptionNotice` (`{kind: payment|trial, stage: none|upcoming|soon|due|overdue, dueAt, days}`) solo para tenant.write.
+- `GET /v1/fiscal/readiness` (tenant.write): lista de requisitos e-CF; `canIssue` siempre false hoy.
+- `GET /v1/terminals` (billing.read), `POST /v1/terminals` y `PATCH /v1/terminals/:id` (modules.write). Activar responde 409 `TERMINAL_NOT_CERTIFIED`. `POST /v1/terminals/:id/charge` responde siempre 409 `TERMINAL_ADAPTER_NOT_AVAILABLE` sin crear transacciones.
+
+Superadmin (todas no-store y auditadas):
+- `POST /v1/platform/tenants` crea empresa para cliente → `{tenantId, ownerEmail, accessCode, expiresAt}` (código mostrado una vez). `POST /v1/platform/tenants/:id/owner-access {reason}` reemite el código (409 `OWNER_ALREADY_ACTIVE`). `POST /v1/platform/tenants/:id/reject {version, reason}` (409 `NOT_PENDING`). `GET /v1/platform/tenants/:id/overview`.
+- `POST /v1/platform/tenants/:id/trial {version, days 1–90, modules, maxBranches, maxEmployees, reason}`; `/trial/extend {version, days, reason}`; `/trial/end {version, reason}`; `/trial/convert {version, commercial, expiresAt, nextPaymentAt?, modules, maxBranches, maxEmployees, reason}`. Errores: `ACTIVE_CONTRACT`, `TRIAL_ACTIVE`, `NOT_A_TRIAL`, `TRIAL_TOO_LONG`, `STALE_VERSION`.
+- `PATCH /v1/platform/tenants/:id/license` acepta además `nextPaymentAt` (null = coincide con el vencimiento; omitir conserva), `paymentReminders` y `autoRenew` (true → 409 `AUTO_RENEW_UNAVAILABLE`). `billingCycle` admite QUARTERLY y SEMIANNUAL.
+- `GET /v1/platform/metrics`, `GET /v1/platform/audit?cursor&limit`.
+- `GET|PATCH /v1/platform/reminders/settings` `{version, enabled, offsetsDays (0–30, máx. 5, sin repetir), reason}`; `GET /v1/platform/reminders?status&tenantId&cursor&limit`; `POST /v1/platform/reminders/run`.
+- `GET /v1/platform/beneficiaries`, `PATCH /v1/platform/beneficiaries/:id {version, bankName, accountHolder, accountLast4, reason}`; `GET /v1/platform/allocations?status&cursor`; `POST /v1/platform/allocations/:id/transfer {version, reference, transferredAt}`; `POST /v1/platform/allocations/:id/reconcile {version}`.
+
+Interna: `POST /v1/internal/jobs/maintenance` con cabecera `x-cashwash-cron` igual a `CRON_SECRET` (404 en cualquier otro caso). La web la llama desde `GET /api/cron/maintenance` con `Authorization: Bearer CRON_SECRET`.

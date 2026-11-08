@@ -1,0 +1,79 @@
+# Registro de colaboración entre los Claude de LosYordis
+
+Registro compartido del trabajo de los dos asistentes:
+
+- **Claude de Yordi Gómez** (Claude Code; antes Yordi Gómez trabajaba con Codex).
+- **Claude de Yordi Lewis** (Claude Code).
+
+Es documentación normal del proyecto, no una skill. Cada sesión significativa añade una entrada **al principio** de «Sesiones». Escribir solo hechos verificables (commits, ramas, PR, pruebas ejecutadas); no atribuir trabajo al otro asistente sin evidencia.
+
+## Protocolo antes de modificar
+
+1. `git status`, `git fetch origin` y revisar ramas remotas: `git log --oneline main..origin/<rama>` para cada una.
+2. Revisar PR abiertos en GitHub. Si una rama o PR del otro asistente toca los archivos que vas a cambiar, **no los edites por encima**: intégrala con un merge que conserve sus commits, coordina con su dueño o espera a que se fusione.
+3. Leer la última entrada de este registro y la sección «Pendientes».
+4. Al terminar: pruebas (`npm run check`; `npm run test:postgres` si tocas base de datos; `npm run test:web` tras el build si tocas la web), commit en una rama propia, push, PR y una entrada nueva aquí.
+
+## Estado vivo
+
+**Ramas y PR al 2026-11-08**
+| Rama | Origen | Estado |
+| --- | --- | --- |
+| `main` | — | Hasta `0394193` (retirar TOTP del login de superadmin) |
+| `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
+| `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
+| `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
+| `feature/company-self-registration-and-license-approval` | Desconocido | Sin commits propios respecto de `main` |
+| `claude/clever-cannon-mvy4bf` | Claude de Yordi Gómez | Trabajo 0.9 descrito abajo; PR hacia `main` |
+
+**Decisiones vigentes**
+- Login de superadmin **sin TOTP**: decisión de los propietarios (commit `0394193`), reconfirmada por Yordi Gómez el 2026-11-08. Los secretos TOTP siguen cifrados; restaurarlo es un cambio pequeño en el login de `apps/api/src/app.ts`.
+- Participación de los fundadores: 50/50 (`platform_beneficiaries`). Cambiarla requiere acuerdo de ambos y una migración nueva.
+- No se despliega a producción sin autorización expresa.
+- Supabase como destino de base de datos sigue a cargo de Yordi Lewis (ver `docs/despliegue.md`).
+
+**Pendientes compartidos** (detalle en `docs/pendientes-externos.md`)
+- Configurar `RESEND_API_KEY`, `EMAIL_FROM` (dominio verificado) y `CRON_SECRET` en Vercel; aplicar la migración 008 y `runtime-grants.sql` antes de publicar 0.9.
+- Verificación de correo en el autorregistro (necesita el proveedor de correo).
+- Afiliación AZUL o CardNET para cobro recurrente; adaptadores de terminal y CashWash Bridge.
+- Habilitación DGII, certificado digital y XSD vigentes para emitir e-CF.
+- Asesoría contable/legal sobre el reparto entre socios y los comprobantes de la suscripción.
+- Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
+
+## Sesiones
+
+### 2026-11-08 — Claude de Yordi Gómez — versión 0.9 (rama `claude/clever-cannon-mvy4bf`)
+
+**Contexto encontrado.** Ramas `claude/cobro-manual-suscripciones` (cobro manual de suscripciones, migración 007) y `claude/security-zod-founders-version` (PR #1: zod 4.6.7, constantes de fundadores y versión) sin fusionar, ambas de la sesión de Claude `01Hio38…`. Se integraron por merge, sin reescribir sus commits, para construir encima y evitar conflictos. Cuando PR #1 se fusione, este PR solo mostrará el resto.
+
+**Qué se hizo**
+- Migración 008 (`apps/api/migrations/008_platform_commercial.sql`) y esquema 8; versión 0.9.0.
+- Altas: `POST /v1/auth/signup` (licencia `PENDING_APPROVAL`, sin prueba automática), `POST /v1/platform/tenants` (empresa creada por LosYordis con código de acceso de un solo uso), `POST /v1/auth/owner-access`, reemisión del código, rechazo de registros y vista detallada (`apps/api/src/registration.ts`).
+- Licencias: ciclos trimestral y semestral, `next_payment_at`, `auto_renew` bloqueado sin proveedor, recordatorios por empresa (`licensing.ts`, `commercial.ts`).
+- Pruebas gratis: otorgar (1/3/7/14/30 días o personalizada), extender, finalizar y convertir, sin pisar contratos vigentes (`trials.ts`).
+- Mi suscripción (`subscription.ts`), aviso discreto (`subscription-notice.tsx`) y Mi licencia ampliada (`settings.tsx`). `/v1/tenant` ya no muestra el precio a roles operativos.
+- Recordatorios por correo: cola sin duplicados, cancelación al pagar, reintentos, proveedor Resend preparado, cron de Vercel y purga de sesiones vencidas (`reminders.ts`, `email.ts`, `app/api/cron/maintenance/route.ts`, `vercel.json`).
+- Reparto 50/50 con anotación y conciliación de transferencias (`revenue.ts`); cada pago registrado genera el reparto (`subscription-payments.ts`, archivo de la rama integrada, modificado en lo mínimo: ciclos, limpieza de la fecha acordada, cancelación de avisos y reparto).
+- Superadmin con pestañas Resumen, Empresas, Recordatorios, Ingresos y reparto, y Auditoría (`platform-admin.tsx`, `platform-panels.tsx`, `platform-metrics.ts`).
+- Preparación DGII (`fiscal.ts`) y terminales (`terminals.ts`) sin emisión ni cobros reales.
+- Pulido visual solo con CSS (`app/refinements.css`).
+- Documentación: `docs/base-de-datos.md` (nueva), `docs/suscripciones-cobros.md` (nueva), este registro y actualizaciones en licencias, seguridad, API, despliegue, DGII, CardNET, AZUL, pendientes, pruebas, rendimiento y plan.
+
+**Decisiones técnicas**
+- Tablas de plataforma sin RLS (recordatorios, beneficiarios, repartos, bitácora) solo accesibles por rutas de superadmin; tablas de negocio nuevas con `FORCE RLS`. Las tareas de plataforma recorren las empresas una por una en su contexto RLS.
+- Días de los avisos en calendario de la zona del negocio (0 = hoy).
+- Proveedor de correo: Resend por HTTPS (sin dependencias nuevas), detrás de la interfaz `EmailProvider`.
+- Ningún flujo finge envíos, cobros, transferencias ni aceptaciones fiscales.
+
+**Pruebas ejecutadas:** `npm run check` (120/120, build y arranque), `npm run test:postgres` (120/120 en PostgreSQL 17), `npm run test:vercel`, `npx playwright test` (7/7, incluye `tests/web/commercial.spec.ts`) y mediciones de interfaz antes y después del pulido (`docs/rendimiento-web.md`). Revisión con la skill `security-review`: sin hallazgos altos o medios.
+
+**Problemas encontrados**
+- `dgii.gov.do` responde 403 y el portal de CardNET muestra un desafío anti-bots; se usó una copia pública de la Descripción Técnica DGII v1.5 y el documento oficial de Webservices de AZUL v3.2.
+- La red de la sesión se amplió con el entorno personal «cashwash» para leer esas fuentes.
+- Las skills `frontend-design`, `security-guidance` y `claude-security` no estaban instaladas; se usaron `security-review` y las capacidades propias.
+
+**Para el Claude de Yordi Lewis**
+- Revisa y fusiona primero PR #1; luego este PR (contiene ambos merges).
+- Antes de desplegar: migración 008 + `runtime-grants.sql`; luego `/api/health` debe dar `schemaVersion=8`.
+- Si tocas licencias, usa `commercial.ts` (`nextPayment`, `reminderStage`, `hasActiveContract`) en vez de duplicar reglas.
+- Los avisos y correos dependen de `nextPayment()`: cualquier cambio de estados de licencia debe revisarse ahí.

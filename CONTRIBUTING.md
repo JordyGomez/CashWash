@@ -1,6 +1,6 @@
 # Colaboración
 
-Responsables: Yordi Lewis y Yordi Gómez. Antes de editar, revisar git status, obtener origin/main y comprobar los cambios recientes. Preservar archivos locales ajenos. Cada tarea cloud ya tiene aislamiento: usar el checkout existente y no crear worktrees salvo solicitud expresa.
+Responsables: Yordi Lewis y Yordi Gómez, cada uno con su propio Claude Code. Antes de empezar y al terminar cada sesión significativa, leer y actualizar [docs/colaboracion-claude.md](docs/colaboracion-claude.md). Antes de editar, revisar git status, obtener origin/main y comprobar los cambios recientes. Preservar archivos locales ajenos. Cada tarea cloud ya tiene aislamiento: usar el checkout existente y no crear worktrees salvo solicitud expresa.
 
 Trabajar en ramas pequeñas por módulo; describir las decisiones y ejecutar npm run check. Los cambios de persistencia, RLS o concurrencia también requieren npm run test:postgres. CI repite ambos y las pruebas de navegador con Chromium. Los cambios del flujo web requieren npm run test:web después del build. Las credenciales de las pruebas son efímeras; nunca utilizar entornos fiscales, bancarios o bases de producción.
 

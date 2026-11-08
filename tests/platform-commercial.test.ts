@@ -273,8 +273,12 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     // Cron: oculto sin secreto correcto.
     assert.equal((await call('POST', '/v1/internal/jobs/maintenance', {}, null)).statusCode, 404);
     assert.equal((await call('POST', '/v1/internal/jobs/maintenance', {}, null, { 'x-cashwash-cron': 'incorrecto' })).statusCode, 404);
+    const stale = newToken();
+    await db.tx((sql) => sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()-interval '3 days')", [tokenHash(stale), adminId]));
     const cron = await call('POST', '/v1/internal/jobs/maintenance', {}, null, { 'x-cashwash-cron': cronSecret });
     assert.equal(cron.statusCode, 200, cron.body);
+    assert.ok(cron.json().summary.expiredSessions >= 1, 'purga sesiones vencidas');
+    assert.equal((await db.tx((sql) => sql.query('SELECT 1 FROM auth_sessions WHERE token_hash=$1', [tokenHash(stale)]))).length, 0);
     const owner = await call('POST', '/v1/platform/reminders/run', {}, A.token);
     assert.equal(owner.statusCode, 403);
     void license;

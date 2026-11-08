@@ -46,3 +46,20 @@ Backups cifrados y restauración probada, alta disponibilidad, monitoreo y sopor
 El dominio financiero aplica permisos separados para cobro, parcialidad, descuento, devolución, movimientos y reportes. Cada turno se limita al operador que lo abrió salvo cash.manage, sin ampliar sucursal. Las consultas financieras son no-store; recibos/snapshots/ledger y reembolsos no admiten UPDATE/DELETE del runtime. Un trigger impide asientos en turnos cerrados. El formulario de referencias no solicita PAN/PIN/CVV; no hay integración ni almacenamiento de credenciales bancarias.
 
 Las invitaciones comerciales reservan los correos fundadores, vinculan el correo del dueño y la licencia, y se entregan una sola vez en el panel autenticado. Los registros sin invitación se rechazan en la API aunque se llame directamente. Los eventos globales de emisión, revocación y activación tienen un registro append-only separado de la auditoría empresarial. Los endpoints `__test` existen únicamente en un proceso de pruebas aislado que escucha en loopback; no se registran en la aplicación ni en producción.
+
+## Revisión 0.9 (2026-11-08)
+
+Cambios de seguridad incluidos:
+- `GET /v1/tenant` dejaba ver el precio de la suscripción a cualquier rol con `tenant.read` (lavadores, cajeros). Ahora `price_minor` y `next_payment_at` solo llegan a quien tiene `tenant.write`. El aviso de pago y `/v1/subscription` siguen la misma regla.
+- Altas públicas (`/v1/auth/signup`, `/v1/auth/owner-access`): validación Zod estricta, contraseñas de 15–128 caracteres con Argon2id, correos fundadores reservados, límite por IP y un tope global de 30 autorregistros por hora (el BFF comparte IP). Una empresa autorregistrada nace sin aprobación y no puede escribir.
+- Códigos de acceso del propietario: 256 bits aleatorios, solo hash en base, 48 horas, un solo uso, revocación al reemitir y nunca para una cuenta ya activa (no sirven como recuperación de cuenta sin verificar identidad).
+- Todas las rutas de plataforma nuevas validan superadmin en el servidor y auditan en `platform_audit_events`; los cambios de licencia van además al historial de la empresa.
+- Ruta de tareas programadas: oculta (404) sin `CRON_SECRET`; comparación en tiempo constante; no está en la lista del BFF.
+- Correos: contenido escapado, sin enlaces de pago ni tokens; el enlace abre CashWash y exige iniciar sesión.
+- Pagos y fiscal: la base impide guardar un número de tarjeta completo (`card_last4`), números de cuenta bancaria completos (`account_last4`) y comprobantes fiscales «aceptados» sin respuesta de la DGII.
+- Purga diaria de sesiones vencidas.
+- Revisión con la skill `security-review` sobre toda la rama: sin hallazgos de severidad alta o media.
+
+Riesgo aceptado por decisión de los propietarios (reconfirmada el 2026-11-08): el login de superadmin sigue **sin segundo factor**. Desde 0.9 esas cuentas también crean empresas, otorgan pruebas y anotan transferencias, así que el impacto de una contraseña filtrada es mayor. Controles compensatorios: contraseñas largas, límite de intentos por cuenta, auditoría de plataforma append-only y sesiones de 8 horas. Recomendación: reactivar TOTP (los secretos siguen cifrados en la base) antes de abrir el autorregistro al público.
+
+Pendiente: verificación de propiedad del correo en el autorregistro (requiere el proveedor de correo), CAPTCHA o similar si aparecen registros automatizados y límites distribuidos entre procesos.

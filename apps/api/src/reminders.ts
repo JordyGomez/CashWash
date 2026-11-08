@@ -15,7 +15,7 @@ type Settings = { enabled: boolean; offsets_days: number[]; version: number };
 export type JobDeps = { email: EmailProvider; appOrigin: string; now?: () => number };
 export type JobSummary = {
   tenants: number; scheduled: number; skipped: number; cancelled: number;
-  sent: number; failed: number; retried: number; waitingProvider: number; stale: number;
+  sent: number; failed: number; retried: number; waitingProvider: number; stale: number; expiredSessions: number;
 };
 
 async function settings(sql: Sql) {
@@ -138,7 +138,7 @@ async function deliver(db: Database, deps: JobDeps, now: number, summary: JobSum
 export async function runMaintenance(db: Database, deps: JobDeps, trigger: 'SCHEDULE' | 'MANUAL', actorId: string | null = null) {
   const now = deps.now?.() ?? Date.now();
   const runId = randomUUID();
-  const summary: JobSummary = { tenants: 0, scheduled: 0, skipped: 0, cancelled: 0, sent: 0, failed: 0, retried: 0, waitingProvider: 0, stale: 0 };
+  const summary: JobSummary = { tenants: 0, scheduled: 0, skipped: 0, cancelled: 0, sent: 0, failed: 0, retried: 0, waitingProvider: 0, stale: 0, expiredSessions: 0 };
   await db.tx((sql) => sql.query("INSERT INTO platform_job_runs(id,job,trigger,triggered_by) VALUES ($1,'maintenance',$2,$3)", [runId, trigger, actorId]));
   try {
     const { config, ids } = await db.tx(async (sql) => ({ config: await settings(sql), ids: await tenantIds(sql) }));
@@ -147,6 +147,9 @@ export async function runMaintenance(db: Database, deps: JobDeps, trigger: 'SCHE
       summary.tenants++;
     }
     await deliver(db, deps, now, summary);
+    // Las sesiones vencidas ya no autorizan nada (se comparan con expires_at), pero quedaban
+    // para siempre en la tabla. Se purgan un día después de vencer.
+    summary.expiredSessions = (await db.tx((sql) => sql.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '1 day' RETURNING token_hash"))).length;
     await db.tx((sql) => sql.query('UPDATE platform_job_runs SET finished_at=now(),summary=$2 WHERE id=$1', [runId, JSON.stringify(summary)]));
     return { runId, summary };
   } catch (error) {
