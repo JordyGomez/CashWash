@@ -19,7 +19,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Ramas y PR al 2026-11-08**
 | Rama | Origen | Estado |
 | --- | --- | --- |
-| `main` | — | Hasta `0394193`. Producción ya ejecuta 0.9 (rama del PR #2) con la base en el esquema 8 desde el 2026-11-08 |
+| `main` | — | Hasta `0394193`. Producción ejecuta 0.10 (rama del PR #2, `351a289`) con la base en el esquema 9 desde el 2026-11-08 |
 | `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
 | `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
 | `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
@@ -41,6 +41,12 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 - Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-08 08:05 UTC — Claude de Yordi Gómez — 0.10 publicada en producción
+
+- Autorizado por Yordi Gómez. Copia de seguridad previa (esquema 8: 1 empresa, 3 cuentas), migración 009 aplicada con `apps/api/sql/actualizar-produccion-0.10.sql` y despliegue de producción `dpl_9RJPahEb5XFvzzbVKrPv35qRKeUQ` (commit `351a289`).
+- Incidente: la API de Vercel rechazó `POST /v10/projects/:id/promote/:deployment` con 422 y el script siguió y migró; producción (0.9) quedó caída unos 70 s (08:04:28–08:05:37 UTC) hasta crear el despliegue de producción con `POST /v13/deployments` `{deploymentId, target:"production"}`. Lección: para un preview usar ese endpoint, esperar READY con alias y solo entonces migrar; y detener el script si un paso falla.
+- Verificado: `/api/health` → `0.10.0`, esquema 9; mismas filas; licencia ACTIVE; el runtime ya no puede borrar empresas.
 
 ### 2026-11-08 — Claude de Yordi Gómez — eliminación de empresas (0.10, migración 009)
 
