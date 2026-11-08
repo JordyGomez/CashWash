@@ -19,7 +19,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Ramas y PR al 2026-11-08**
 | Rama | Origen | Estado |
 | --- | --- | --- |
-| `main` | — | Hasta `0394193`. Producción ejecuta 0.12 (rama del PR #2, `9ec9980`) con la base en el esquema 11 desde el 2026-11-08 |
+| `main` | — | Hasta `0394193`. Producción ejecuta 0.13 (rama del PR #2, `5524443`) con la base en el esquema 12 desde el 2026-11-08 |
 | `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
 | `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
 | `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
@@ -41,6 +41,12 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 - Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-08 23:15 UTC — Claude de Yordi Gómez — 0.13 publicada en producción
+
+- Autorizado por Yordi Gómez. Copia previa (esquema 11). Despliegue `dpl_73iUXpBxyZX5oET6mUJCdcBdumbn` (commit `5524443`) y, al quedar listo, `apps/api/sql/actualizar-produccion-0.13.sql`.
+- Verificado: `/api/health` → `0.13.0`, esquema 12; mismas filas (1 empresa, 4 cuentas, licencia ACTIVE); `/terminos` responde.
+- Pendiente: en Vercel no existen `RESEND_API_KEY`, `EMAIL_FROM` ni `CRON_SECRET`. El vencimiento y el bloqueo ya funcionan solos; los correos quedan «Pendiente» hasta configurar el proveedor y se envían entonces.
 
 ### 2026-11-08 — Claude de Yordi Gómez — licencia automática y soporte con control total (0.13, migración 012)
 
