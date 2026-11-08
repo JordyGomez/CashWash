@@ -19,7 +19,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Ramas y PR al 2026-11-08**
 | Rama | Origen | Estado |
 | --- | --- | --- |
-| `main` | — | Hasta `0394193` (retirar TOTP del login de superadmin) |
+| `main` | — | Hasta `0394193`. Producción ya ejecuta 0.9 (rama del PR #2) con la base en el esquema 8 desde el 2026-11-08 |
 | `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
 | `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
 | `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
@@ -41,6 +41,15 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 - Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-08 07:16 UTC — Claude de Yordi Gómez — producción migrada al esquema 8
+
+- Yordi Gómez promovió a producción la vista previa del PR JordyGomez/CashWash#2 antes de migrar; la API se negó a arrancar (protección de esquema) y la web mostró «No podemos conectar con el servicio».
+- Con autorización expresa de Yordi Gómez y un token de Vercel que él guardó como secreto del entorno, se leyó la conexión de propietario (`CASHWASH_DB_DATABASE_URL_UNPOOLED`, rol `neondb_owner`, Neon PostgreSQL 18.6) y se aplicó `apps/api/sql/actualizar-produccion-0.9.sql` en una sola transacción.
+- Antes: esquema 6, 1 empresa, 3 cuentas (2 superadmins), licencia ACTIVE. Se verificaron los nombres de las restricciones y se hizo una copia JSON temporal de todas las tablas.
+- Después: versiones 1–8, mismas filas en todas las tablas existentes, licencia sin cambios, beneficiarios 50/50 creados y permisos del runtime aplicados. `https://cash-wash.vercel.app/api/health` → 200 `version 0.9.0`, `schemaVersion 8`.
+- Producción ejecuta ahora el código de la rama `claude/clever-cannon-mvy4bf`, que aún no está en `main`. Fusionar el PR #2 (tras el #1) para que `main` coincida con producción.
+- Pendiente: `CRON_SECRET`, `RESEND_API_KEY` y `EMAIL_FROM` en Production.
 
 ### 2026-11-08 — Claude de Yordi Gómez — versión 0.9 (rama `claude/clever-cannon-mvy4bf`)
 
