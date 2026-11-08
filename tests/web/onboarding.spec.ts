@@ -88,6 +88,7 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     await owner
       .getByLabel('Contraseña', { exact: true })
       .fill('Contraseña de la empresa invitada 2026');
+    await owner.getByRole('checkbox', { name: /Acepto los Términos y condiciones/ }).check();
     await owner.getByRole('button', { name: 'Activar mi empresa', exact: true }).click();
     await expect(
       owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true }),

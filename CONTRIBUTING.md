@@ -8,6 +8,6 @@ Preferir pull requests revisados por el otro responsable. Una instrucción expl�
 
 La entrega actual incluye apps/api y apps/web. El trabajo siguiente debe conservar los contratos, las políticas RLS y la separación entre órdenes, cobros y documentos fiscales.
 
-Usar TypeScript estricto, validación Zod en el borde, SQL parametrizado y migraciones transaccionales versionadas. No cambiar migraciones ya publicadas: añadir otra y extender el migrador. Mantener documentos de estado honestos: una interfaz de integración no equivale a una integración certificada.
+Cada versión con cambios visibles para los clientes agrega su entrada de «Novedades» en lenguaje sencillo (`packages/shared/src/release-notes.ts`, ver `docs/terminos-y-novedades.md`). Usar TypeScript estricto, validación Zod en el borde, SQL parametrizado y migraciones transaccionales versionadas. No cambiar migraciones ya publicadas: añadir otra y extender el migrador. Mantener documentos de estado honestos: una interfaz de integración no equivale a una integración certificada.
 
 Antes de integrar: revisar autorización de cada ruta, aislamiento por empresa/sucursal, transacciones, errores, pruebas y límites de los módulos. Los datos fiscales emitidos y auditorías no deben poder reescribirse. Los cobros manuales, reembolsos, recibos y movimientos son append-only; los cierres son inmutables. Nunca corregir un saldo mediante UPDATE directo del historial.

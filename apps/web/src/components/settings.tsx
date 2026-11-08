@@ -98,7 +98,7 @@ export function Settings({
           <section className="surface subscription-panel" id="mi-suscripcion">
             <h2>Mi licencia</h2>
             <SubscriptionDetails license={details.data.license} subscription={subscription.data} />
-            <p className="help">LosYordis autoriza las renovaciones y los cambios de plan.</p>
+            <p className="help">LosYordis autoriza las renovaciones y los cambios de plan. <a href="/terminos" target="_blank" rel="noreferrer">Ver términos y condiciones</a></p>
           </section>
           <FiscalReadiness />
           <SupportHistory />

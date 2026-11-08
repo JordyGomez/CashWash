@@ -51,3 +51,7 @@ REVOKE UPDATE, DELETE, TRUNCATE ON tenant_deletions FROM cashwash_runtime;
 -- 0.11 (migración 010): historial de accesos de soporte, sin borrado.
 GRANT SELECT, INSERT, UPDATE ON support_sessions TO cashwash_runtime;
 REVOKE DELETE, TRUNCATE ON support_sessions FROM cashwash_runtime;
+
+-- 0.12 (migración 011): aceptaciones de términos, sin edición ni borrado.
+GRANT SELECT, INSERT ON terms_acceptances TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON terms_acceptances FROM cashwash_runtime;

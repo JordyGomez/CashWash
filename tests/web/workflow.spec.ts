@@ -16,6 +16,7 @@ async function register(page: Page, name: string) {
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST',
   );
+  await page.getByRole('checkbox', { name: /Acepto los Términos y condiciones/ }).check();
   await page.getByRole('button', { name: 'Activar mi empresa', exact: true }).click();
   const login = await (await response).json();
   expect(login.authenticated).toBe(true);

@@ -30,6 +30,7 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await owner.getByLabel('Tu nombre', { exact: true }).fill('Dueña autoservicio');
   await owner.getByLabel('Correo electrónico', { exact: true }).fill(ownerEmail);
   await owner.getByLabel('Contraseña', { exact: true }).fill(password);
+  await owner.getByRole('checkbox', { name: /Acepto los Términos y condiciones/ }).check();
   await owner.getByRole('button', { name: 'Crear mi empresa', exact: true }).click();
   await expect(owner.getByText(/pendiente de activación por LosYordis/)).toBeVisible();
 
@@ -100,6 +101,23 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await expect(owner.getByRole('heading', { name: 'Accesos de soporte de LosYordis', exact: true })).toBeVisible();
   await expect(owner.getByText(/La dueña pidió ayuda para registrar un cobro/)).toBeVisible();
 
+  // Términos públicos y novedades en lenguaje sencillo, una sola vez.
+  const terms = await browser.newPage();
+  await terms.goto('/terminos');
+  await expect(terms.getByRole('heading', { name: 'Términos y condiciones', exact: true })).toBeVisible();
+  await expect(terms.getByRole('heading', { name: '7. Soporte y acceso de LosYordis a la cuenta' })).toBeVisible();
+  await terms.close();
+  await page.request.post('http://127.0.0.1:3101/__test/reset-notices', { data: { email: ownerEmail } });
+  await owner.reload();
+  await expect(owner.getByRole('dialog', { name: 'Términos claros y estas novedades', exact: true })).toBeVisible();
+  await expect(owner.getByText('Resumen de hoy en Operación', { exact: true })).toBeVisible();
+  await owner.screenshot({ path: '/tmp/cashwash-whats-new.png', animations: 'disabled' });
+  await owner.getByRole('button', { name: 'Entendido', exact: true }).click();
+  await owner.reload();
+  await expect(owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await owner.waitForTimeout(800);
+  await expect(owner.getByRole('button', { name: 'Entendido', exact: true })).toHaveCount(0);
+
   // Teléfono: el aviso y el superadmin caben sin desplazamiento horizontal.
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -122,6 +140,7 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await client.getByLabel('Código de acceso', { exact: true }).fill(code);
   await client.getByLabel('Correo electrónico', { exact: true }).fill(clientEmail);
   await client.getByLabel('Contraseña', { exact: true }).fill('Frase elegida por el cliente 2026');
+  await client.getByRole('checkbox', { name: /Acepto los Términos y condiciones/ }).check();
   await client.getByRole('button', { name: 'Activar mi acceso', exact: true }).click();
   await expect(client.getByText(/pendiente de activación por LosYordis/)).toBeVisible();
 
@@ -160,4 +179,33 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await page.screenshot({ path: '/tmp/cashwash-superadmin-mobile.png', fullPage: false, animations: 'disabled' });
   await owner.close();
   await client.close();
+});
+
+test('un propietario que no aceptó los términos debe aceptarlos antes de continuar', async ({ page }) => {
+  const email = randomUUID() + '@example.test', password = 'Frase de acceso sin términos 2026';
+  const { invitationCode } = await (await page.request.post('http://127.0.0.1:3101/__test/invitation', { data: { email } })).json();
+  // Alta directa por la API, sin la casilla de la web: la aceptación queda pendiente.
+  const registered = await page.request.post('/api/backend/auth/register', {
+    headers: { origin: 'http://127.0.0.1:3100' },
+    data: { email, password, businessName: 'Sin términos', ownerName: 'Dueño', invitationCode },
+  });
+  expect(registered.status()).toBe(201);
+  await page.goto('/');
+  await page.getByLabel('Correo o identificador de acceso', { exact: true }).fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Entrar a mi car wash', exact: true }).click();
+  const gate = page.getByRole('dialog', { name: 'Términos y condiciones de CashWash', exact: true });
+  await expect(gate).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(gate).toBeVisible();
+  const accept = gate.getByRole('button', { name: 'Aceptar y continuar', exact: true });
+  await expect(accept).toBeDisabled();
+  await page.screenshot({ path: '/tmp/cashwash-terms-gate.png', animations: 'disabled' });
+  await gate.getByRole('checkbox', { name: /He leído y acepto/ }).check();
+  await accept.click();
+  await expect(gate).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Términos y condiciones de CashWash', exact: true })).toHaveCount(0);
 });

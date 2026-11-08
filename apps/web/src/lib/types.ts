@@ -26,6 +26,10 @@ export type Session = {
   subscriptionNotice?: SubscriptionNotice | null;
   /** Modo soporte: «self» si eres soporte, «observed» si LosYordis está revisando el panel. */
   support?: SupportState | null;
+  /** Versión de los términos que el propietario debe aceptar, si cambió. */
+  termsPending?: { version: string } | null;
+  /** Novedades que esta persona aún no vio, de la más reciente a la más antigua. */
+  releaseNotes?: ReleaseNote[];
   modules: ModuleState[];
   observedAt: string;
 };
@@ -250,3 +254,4 @@ export type Subscription = {
   payments: { recorded_at: string; amount_minor: number; currency: string; method: string; periods: number; period_start: string; period_end: string }[];
 };
 export type SupportState = { mode: 'self' | 'observed'; by: string | null; until: string | null };
+export type ReleaseNote = { version: string; date: string; title: string; items: { title: string; text: string; icon: string; audience: 'owner' | 'all' }[] };

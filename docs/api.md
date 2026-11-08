@@ -173,3 +173,10 @@ Superadmin, no-store y auditadas:
 - `GET /v1/session/context` añade `support`: `{mode: 'self'|'observed', by, until}` o null.
 - `GET /v1/dashboard/today?branchId` (orders.read): `{totals, hourly, services, money}`; `money` solo con `billing.reports`; los lavadores solo ven sus órdenes.
 - `GET /v1/onboarding/progress` (tenant.write): siete pasos de configuración con `done` y la sección a la que llevan.
+
+## 0.12 — Términos y novedades
+
+- `POST /v1/auth/signup`, `/v1/auth/register` y `/v1/auth/owner-access` aceptan `acceptTerms: true` (la web lo envía siempre con la casilla obligatoria) y registran la aceptación.
+- `GET /v1/session/context` añade `termsPending` (`{version}` si el propietario debe aceptar la versión vigente, o null) y `releaseNotes` (novedades no vistas, filtradas por rol).
+- `POST /v1/terms/accept` `{version}`: 409 `TERMS_OUTDATED` si no es la vigente; 403 para la cuenta de soporte.
+- `POST /v1/release-notes/seen` `{version}`: marca las novedades como vistas; nunca retrocede; 400 si la versión no existe.

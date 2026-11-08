@@ -2,6 +2,8 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
+**Estado 0.12.0:** términos y condiciones públicos en `/terminos` con aceptación obligatoria y registrada, y ventana de «Novedades» que explica cada actualización en lenguaje sencillo una sola vez.
+
 **Estado 0.11.0:** modo soporte de LosYordis (entrar al panel de una empresa con ojito visible para el cliente, motivo, tiempo límite e historial), resumen del día con indicadores y llegadas por hora, guía de primeros pasos y búsqueda rápida Ctrl+K.
 
 **Estado 0.10.0:** eliminación de empresas por superadmin con archivo permanente e inmutable de todos sus datos y registro auditado de la eliminación.
@@ -71,7 +73,7 @@ Los módulos todavía no implementados no pueden activarse. Una orden y su impor
 - [Módulos](docs/modulos.md), [licencias](docs/licencias.md)
 - [DGII](docs/facturacion-dgii.md), [CardNET](docs/integracion-cardnet.md), [AZUL](docs/integracion-azul.md), [Bridge](docs/agente-local.md)
 - [Despliegue](docs/despliegue.md), [pruebas](docs/pruebas.md), [dependencias externas](docs/pendientes-externos.md)
-- [Base de datos explicada](docs/base-de-datos.md), [suscripciones y reparto](docs/suscripciones-cobros.md)
+- [Términos y novedades](docs/terminos-y-novedades.md), [base de datos explicada](docs/base-de-datos.md), [suscripciones y reparto](docs/suscripciones-cobros.md)
 - [Colaboración](CONTRIBUTING.md) y [registro compartido entre los Claude](docs/colaboracion-claude.md)
 
 La marca del producto está centralizada en packages/config/src/branding.ts. No se despliega a producción mediante estos comandos.

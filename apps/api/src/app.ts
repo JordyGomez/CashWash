@@ -20,6 +20,7 @@ import { registerTerminals } from './terminals.js';
 import { registerTenantDeletion } from './tenant-deletion.js';
 import { isSupportAccount, registerSupport, supportRoleName, supportState } from './support.js';
 import { registerInsights } from './insights.js';
+import { registerTerms, termsAndNotes } from './terms.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
@@ -71,7 +72,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   async function currentUser(request: FastifyRequest, allowPasswordChange = false): Promise<User> {
     const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '');
     if (!match) throw new HttpError(401, 'UNAUTHENTICATED', 'Inicia sesión para continuar');
-    const user = await db.tx(async (sql) => (await sql.query<User>('SELECT u.id,u.email,u.display_name,u.tenant_id,u.branch_id,u.role_id,u.platform_admin,u.must_change_password,u.support_admin_id FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [tokenHash(match[1]!) ]))[0]);
+    const user = await db.tx(async (sql) => (await sql.query<User>('SELECT u.id,u.email,u.display_name,u.tenant_id,u.branch_id,u.role_id,u.platform_admin,u.must_change_password,u.support_admin_id,u.release_notes_seen FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [tokenHash(match[1]!) ]))[0]);
     requireValue(user, 401, 'UNAUTHENTICATED');
     if (user!.must_change_password && !allowPasswordChange) throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', 'Cambia tu contraseña inicial');
     return user!;
@@ -154,6 +155,8 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
         subscriptionNotice: c.permissions.includes('tenant.write') ? subscriptionSummary(c.license).notice : null,
         // Modo soporte: «self» para quien ayuda, «observed» para el equipo del negocio (el ojito).
         support: await supportState(sql, c.user),
+        // Términos pendientes (solo propietario) y novedades que esta persona aún no vio.
+        ...(await termsAndNotes(sql, c)),
         modules: await moduleSnapshot(sql, c),
         observedAt: new Date().toISOString(),
       };
@@ -301,6 +304,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   registerTenantDeletion(app, db, currentUser, audit);
   registerSupport(app, db, currentUser, tenantAction, audit);
   registerInsights(app, tenantAction);
+  registerTerms(app, db, currentUser, tenantAction);
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

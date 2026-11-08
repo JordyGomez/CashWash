@@ -56,6 +56,7 @@ export function Auth({
             businessName: data.get('businessName'),
             ownerName: data.get('ownerName'),
             invitationCode: data.get('invitationCode'),
+            acceptTerms: true,
           },
         });
       } else if (mode === 'signup') {
@@ -68,12 +69,13 @@ export function Auth({
             businessName: data.get('businessName'),
             ownerName: data.get('ownerName'),
             ...(phone ? { phone } : {}),
+            acceptTerms: true,
           },
         });
       } else if (mode === 'owner') {
         await api('/auth/owner-access', {
           method: 'POST',
-          body: { email, password, invitationCode: data.get('invitationCode') },
+          body: { email, password, invitationCode: data.get('invitationCode'), acceptTerms: true },
         });
       }
       if (creating) setMode('login');
@@ -189,6 +191,15 @@ export function Auth({
                 autoComplete={creating ? 'new-password' : 'current-password'}
               />
             </Field>
+            {creating && (
+              <label className="check-row terms-check">
+                <input name="acceptTerms" type="checkbox" required />
+                <span>
+                  Acepto los{' '}
+                  <a href="/terminos" target="_blank" rel="noreferrer">Términos y condiciones</a> de CashWash
+                </span>
+              </label>
+            )}
             {mfa && (
               <Field label="Código del autenticador">
                 <input

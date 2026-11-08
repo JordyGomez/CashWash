@@ -36,6 +36,8 @@ const Reception = dynamic(() => import('./reception').then((m) => m.Reception));
 const Customers = dynamic(() => import('./people').then((m) => m.Customers));
 const Team = dynamic(() => import('./people').then((m) => m.Team));
 const Settings = dynamic(() => import('./settings').then((m) => m.Settings));
+const TermsGate = dynamic(() => import('./terms-dialogs').then((m) => m.TermsGate), { ssr: false });
+const WhatsNew = dynamic(() => import('./terms-dialogs').then((m) => m.WhatsNew), { ssr: false });
 const CommandPalette = dynamic(() => import('./command-palette').then((m) => m.CommandPalette), { ssr: false });
 
 const preloads = {
@@ -618,12 +620,18 @@ function Workspace({
           </div>
         </main>
         {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+        {session.termsPending && !supportSelf && (
+          <TermsGate version={session.termsPending.version} onAccepted={context.refresh} onLogout={() => void logout()} />
+        )}
+        {!session.termsPending && !supportSelf && session.releaseNotes && session.releaseNotes.length > 0 && (
+          <WhatsNew releases={session.releaseNotes} onDone={context.refresh} />
+        )}
         {canSeeSubscription && !supportSelf && (
           <SubscriptionNoticeCard tenantId={session.tenant.id} notice={session.subscriptionNotice} onOpen={openSubscription} />
         )}
         <footer className="workspace-footer">
           <span>{session.tenant.name}</span>
-          <span>Operación especializada para car wash · {branding.productName}</span>
+          <span>Operación especializada para car wash · {branding.productName} · <a href="/terminos" target="_blank" rel="noreferrer">Términos y condiciones</a></span>
         </footer>
       </div>
     </div>

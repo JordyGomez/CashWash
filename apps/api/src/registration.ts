@@ -6,6 +6,7 @@ import type { Database, Sql } from './database.js';
 import { HttpError, requireValue } from './errors.js';
 import { founderEmails } from './access.js';
 import { invitation } from './onboarding.js';
+import { recordTermsAcceptance } from './terms.js';
 import { platformAdmin, platformAudit, type CurrentUser } from './platform-auth.js';
 import { hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { branding } from '../../../packages/config/src/branding.js';
@@ -82,7 +83,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
   app.post('/v1/auth/signup', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (request, reply) => {
     const body = z.object({
       businessName: name, ownerName: name, email, password,
-      phone: phone.optional(), rnc: rnc.optional(),
+      phone: phone.optional(), rnc: rnc.optional(), acceptTerms: z.literal(true).optional(),
     }).strict().parse(request.body);
     if (reserved(body.email)) throw new HttpError(409, 'SIGNUP_UNAVAILABLE', 'No se pudo crear la cuenta con ese correo');
     const passwordHash = await hashPassword(body.password), tenantId = randomUUID(), ownerId = randomUUID();
@@ -98,6 +99,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
         tenantId, businessName: body.businessName, rnc: body.rnc, phone: body.phone, source: 'SELF_SERVICE',
         ownerId, ownerEmail: body.email, ownerName: body.ownerName, passwordHash, ownerActive: true,
       });
+      if (body.acceptTerms) await recordTermsAcceptance(sql, tenantId, ownerId, 'SIGNUP');
       await audit(sql, { id: ownerId, tenant_id: tenantId }, 'tenant.self_registered', tenantId);
       await platformAudit(sql, null, 'tenant.self_registered', tenantId, { businessName: body.businessName });
     }, tenantId);
@@ -155,7 +157,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
     return reply.header('Cache-Control', 'no-store').code(201).send(result);
   });
 
-  const credentials = z.object({ email, invitationCode: code, password }).strict();
+  const credentials = z.object({ email, invitationCode: code, password, acceptTerms: z.literal(true).optional() }).strict();
   app.post('/v1/auth/owner-access', {
     config: { rateLimit: { max: 5, timeWindow: '15 minutes', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
       const parsed = credentials.safeParse(request.body);
@@ -183,6 +185,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
       if (!issuer || !owner || archived) throw new HttpError(403, 'INVITATION_REQUIRED', 'Se requiere una invitación vigente de LosYordis para este correo');
       await sql.query('UPDATE auth_users SET password_hash=$1,active=true,must_change_password=false WHERE id=$2', [passwordHash, owner.id]);
       await sql.query('UPDATE access_invitations SET consumed_at=now() WHERE id=$1', [invite.id]);
+      if (body.acceptTerms) await recordTermsAcceptance(sql, tenantId, owner.id, 'OWNER_ACCESS');
       await audit(sql, { id: owner.id, tenant_id: tenantId }, 'owner.access_activated', owner.id, { invitationId: invite.id });
     }, tenantId);
     return reply.header('Cache-Control', 'no-store').code(201).send({ tenantId });
@@ -222,7 +225,10 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
       ))[0]);
       const license = (await sql.query('SELECT * FROM licenses'))[0];
       const owners = await sql.query(
-        "SELECT u.id,u.display_name,u.email,u.active,u.must_change_password FROM auth_users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND r.name='OWNER' ORDER BY u.display_name",
+        `SELECT u.id,u.display_name,u.email,u.active,u.must_change_password,
+           (SELECT max(t.version) FROM terms_acceptances t WHERE t.user_id=u.id) AS terms_version,
+           (SELECT max(t.accepted_at) FROM terms_acceptances t WHERE t.user_id=u.id) AS terms_accepted_at
+         FROM auth_users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND r.name='OWNER' ORDER BY u.display_name`,
         [tenantId],
       );
       const people = (await sql.query<{ active: number; total: number }>(

@@ -42,6 +42,13 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 
 ## Sesiones
 
+### 2026-11-08 — Claude de Yordi Gómez — términos y novedades (0.12, migración 011)
+
+- Pedido de Yordi Gómez: términos y condiciones para los clientes y una ventana que explique cada actualización en lenguaje sencillo.
+- Hecho: texto en `packages/shared/src/legal.ts` y página `/terminos`; aceptación obligatoria en las altas y aviso de aceptación para propietarios cuando cambie la versión, registrada en `terms_acceptances`; «Novedades» en `packages/shared/src/release-notes.ts`, mostrada una vez por persona (`auth_users.release_notes_seen`). Guía en `docs/terminos-y-novedades.md`.
+- **Para ambos Claude:** cada versión con cambios visibles agrega su entrada de Novedades, sin lenguaje técnico. Los términos necesitan revisión de un abogado dominicano.
+- Pruebas: `tests/terms-notes.test.ts`, pasos y prueba nueva en `tests/web/commercial.spec.ts`; `check` 123/123, `test:postgres` 123/123, Playwright 8/8, `test:vercel`. JS inicial 511 529 bytes.
+
 ### 2026-11-08 21:48 UTC — Claude de Yordi Gómez — 0.11 publicada en producción
 
 - Autorizado por Yordi Gómez. Copia previa (esquema 9: 1 empresa, 3 cuentas). Despliegue de producción `dpl_6BamKXZ4U251AWFq7FrbkkPnuony` (commit `a5f7c9b`) creado con `POST /v13/deployments`; al quedar READY con alias se aplicó `apps/api/sql/actualizar-produccion-0.11.sql`. El script se detenía sin tocar la base si el despliegue fallaba.

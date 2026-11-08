@@ -89,4 +89,8 @@ La versión 0.10 exige el esquema 9: aplicar `apps/api/sql/actualizar-produccion
 
 Mismo procedimiento que 0.10: `apps/api/sql/actualizar-produccion-0.11.sql` (solo desde el esquema 9) y, en el mismo momento, el despliegue de producción del build 0.11. La migración añade `auth_users.support_admin_id` y la tabla `support_sessions`; no modifica datos.
 
+## Actualizar a 0.12 (migración 011)
+
+Mismo procedimiento: `apps/api/sql/actualizar-produccion-0.12.sql` (solo desde el esquema 10) junto con el despliegue de producción del build 0.12. Crea `terms_acceptances` y `auth_users.release_notes_seen`; las cuentas existentes quedan en `0.10.0` para ver las novedades de 0.11 y 0.12. Los propietarios existentes deberán aceptar los términos la próxima vez que entren.
+
 No se desplegó a producción desde esta sesión. El 2026-11-08 se promovió la vista previa del PR #2 a producción antes de migrar: la API se negó a arrancar (protección de esquema) y la web mostró «No podemos conectar con el servicio». Se corrige aplicando la actualización anterior o volviendo al despliegue de `main`.
