@@ -180,3 +180,11 @@ Superadmin, no-store y auditadas:
 - `GET /v1/session/context` añade `termsPending` (`{version}` si el propietario debe aceptar la versión vigente, o null) y `releaseNotes` (novedades no vistas, filtradas por rol).
 - `POST /v1/terms/accept` `{version}`: 409 `TERMS_OUTDATED` si no es la vigente; 403 para la cuenta de soporte.
 - `POST /v1/release-notes/seen` `{version}`: marca las novedades como vistas; nunca retrocede; 400 si la versión no existe.
+
+## 0.13 — Licencia automática y soporte con control total
+
+- `GET /v1/session/context`: antes de responder actualiza el estado guardado de la licencia si ya venció. `license` añade `locked` (true si la licencia ya no permite operar) y `reason` (EXPIRED, SUSPENDED o CANCELLED); `status` es el estado efectivo en ese instante.
+- `GET /v1/platform/reminders` acepta `kind` (PAYMENT_DUE, LICENSE_EXPIRED, LICENSE_ACTIVATED, LICENSE_REACTIVATED); cada fila incluye `kind` y `details`.
+- `GET /v1/platform/tenants/:id/license/history`: los cambios automáticos llegan con `actor_name: 'Sistema CashWash'` y `details.automatic: true`.
+- `POST /v1/platform/reminders/run` y el cron también vencen las licencias de empresas que no entraron (`summary.licensesUpdated`).
+- La cuenta de soporte recibe todos los permisos del propietario; `POST /v1/auth/password` y `POST /v1/terms/accept` siguen respondiendo 403 para ella.

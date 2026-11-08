@@ -69,3 +69,13 @@ LosYordis cobra las suscripciones fuera del sistema (transferencia, efectivo o t
 ## Eliminar una empresa (0.10)
 
 En `/superadmin` → Empresas → «Eliminar empresa …». Pide motivo y escribir el nombre exacto; después, una confirmación final. La empresa no se borra: se guarda una copia completa e inmutable de todos sus datos con huella SHA-256, se desactivan sus cuentas, se cierran sesiones e invitaciones, la licencia queda cancelada y la empresa congelada. La eliminación queda en la auditoría de la empresa y en la de plataforma. Las empresas eliminadas se ven con el filtro «Eliminadas (archivo)», donde se consulta el registro y se descarga la copia en JSON. No hay forma de reactivarlas: si el cliente vuelve, se crea una empresa nueva (su correo queda libre).
+
+## Licencia automática (0.13)
+
+Ni Yordi Gómez ni Yordi Lewis tienen que marcar nada a mano:
+1. **Al llegar la fecha de vencimiento** el cliente deja de poder operar en ese mismo instante (la API compara con la hora del servidor). En cuanto entra ve la pantalla «Tu licencia de CashWash venció», con «Ver mi licencia y pagos» y «Consultar mi historial (solo lectura)». Si se acordó período de gracia, primero pasa a «Período de gracia» y sigue funcionando hasta que termine.
+2. **El estado se actualiza solo** a EXPIRED (o GRACE_PERIOD) al entrar el cliente o en el mantenimiento diario, aunque nadie entre. Queda en el historial de la licencia como «Sistema CashWash».
+3. **Correo de vencimiento** al propietario: «Tu licencia de CashWash venció» (o «Tu prueba gratuita de CashWash terminó»). Uno solo por vencimiento.
+4. **Correo de activación** cuando vuelve a estar vigente — al registrar un pago, editar la licencia, extender o convertir una prueba —: «Tu sistema CashWash fue activado nuevamente». La primera activación envía «Tu sistema CashWash ya está activo». Si se reactiva antes de que salga el correo de vencimiento, ese correo se cancela.
+
+Los correos se envían al momento tras la acción del superadmin o el vencimiento detectado, y el mantenimiento programado reintenta los pendientes. Sin proveedor de correo configurado quedan «Pendiente» y se ven en `/superadmin` → Recordatorios (filtro por tipo).

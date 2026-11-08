@@ -97,3 +97,52 @@ ${amount ? `<tr><td style="padding:0 16px 14px;color:#4b6670">Importe</td><td st
 </table></td></tr></table></body></html>`;
   return { subject, html, text };
 }
+
+export type LicenseNotice = {
+  kind: 'LICENSE_EXPIRED' | 'LICENSE_ACTIVATED' | 'LICENSE_REACTIVATED';
+  companyName: string; planName: string; trial: boolean; expiresAt: Date; link: string; timeZone?: string;
+};
+/** Correos del ciclo de la licencia: vencida, activada por primera vez o activada de nuevo. */
+export function licenseNoticeEmail(input: LicenseNotice) {
+  const timeZone = input.timeZone ?? 'America/Santo_Domingo';
+  const date = input.expiresAt.toLocaleDateString('es-DO', { timeZone, day: 'numeric', month: 'long', year: 'numeric' });
+  const copy = input.kind === 'LICENSE_EXPIRED'
+    ? {
+        subject: input.trial ? 'Tu prueba gratuita de CashWash terminó' : 'Tu licencia de CashWash venció',
+        eyebrow: input.trial ? 'Prueba terminada' : 'Licencia vencida',
+        title: input.trial ? 'Tu prueba gratuita terminó' : 'Tu licencia venció',
+        lines: [
+          (input.trial ? 'La prueba gratuita de ' : 'La licencia de ') + input.companyName + ' terminó el ' + date + '.',
+          'Por ahora CashWash está en pausa: no se pueden registrar vehículos, cobros ni cambios. Tu información sigue guardada y segura.',
+          input.trial ? 'Escríbenos para elegir un plan y seguir usando CashWash.' : 'Realiza el pago de tu suscripción y, en cuanto lo registremos, tu sistema volverá a funcionar al instante.',
+        ],
+        button: 'Ver mi licencia',
+      }
+    : {
+        subject: input.kind === 'LICENSE_REACTIVATED' ? 'Tu sistema CashWash fue activado nuevamente' : 'Tu sistema CashWash ya está activo',
+        eyebrow: input.kind === 'LICENSE_REACTIVATED' ? 'Activado nuevamente' : 'Sistema activo',
+        title: input.kind === 'LICENSE_REACTIVATED' ? '¡Tu sistema está activo otra vez!' : '¡Tu sistema ya está activo!',
+        lines: [
+          (input.kind === 'LICENSE_REACTIVATED' ? 'Reactivamos CashWash para ' : 'Activamos CashWash para ') + input.companyName + '.',
+          'Ya puedes recibir vehículos, cobrar y usar todas las funciones de tu ' + (input.trial ? 'prueba gratuita' : 'plan ' + input.planName) + '.',
+          (input.trial ? 'Tu prueba es válida hasta el ' : 'Tu licencia es válida hasta el ') + date + '.',
+        ],
+        button: 'Entrar a CashWash',
+      };
+  const brand = branding.primaryColor;
+  const text = [...copy.lines, '', copy.button + ': ' + input.link, '', '— ' + branding.developer].join('\n');
+  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f3f8fa;font-family:Segoe UI,Arial,sans-serif;color:#10242c">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;box-shadow:0 1px 2px rgba(16,36,44,.06),0 12px 32px rgba(16,36,44,.08);overflow:hidden">
+<tr><td style="background:${brand};padding:20px 28px;color:#ffffff;font-weight:700;font-size:18px;letter-spacing:.2px">${escape(branding.productName)}</td></tr>
+<tr><td style="padding:28px">
+<p style="margin:0 0 6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#4b6670">${escape(copy.eyebrow)}</p>
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${escape(copy.title)}</h1>
+${copy.lines.map((line) => `<p style="margin:0 0 12px;line-height:1.6">${escape(line)}</p>`).join('\n')}
+<a href="${escape(input.link)}" style="display:inline-block;margin-top:8px;background:${brand};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${escape(copy.button)}</a>
+<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#4b6670">Por seguridad, este correo no contiene enlaces de pago: el enlace abre CashWash, donde inicias sesión como siempre.</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e3edf0;font-size:12px;color:#6b838b">${escape(branding.productName)} · desarrollado por ${escape(branding.developer)}</td></tr>
+</table></td></tr></table></body></html>`;
+  return { subject: copy.subject, html, text };
+}

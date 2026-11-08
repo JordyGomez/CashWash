@@ -1208,3 +1208,49 @@ dialog.whats-new::backdrop {
 .whats-new-body:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* ---------- 0.13: bloqueo automático por licencia vencida ---------- */
+.license-lock {
+  max-width: 620px;
+  margin: 6vh auto 0;
+  padding: 36px clamp(20px, 5vw, 44px);
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel-fill);
+  box-shadow: var(--lift), 0 30px 60px -40px #0f3a4480;
+}
+.license-lock h1 {
+  margin: 8px 0 12px;
+  font-size: 26px;
+}
+.license-lock p {
+  line-height: 1.6;
+}
+.license-lock-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 12px;
+  border-radius: 20px;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn), transparent 88%);
+  box-shadow: var(--recess);
+}
+.license-lock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+.license-lock-actions .button {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+[data-motion='on'] .license-lock {
+  animation: dialog-enter 220ms var(--motion-ease) backwards;
+}

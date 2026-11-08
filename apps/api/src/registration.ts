@@ -246,7 +246,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
          FROM subscription_payments ORDER BY recorded_at DESC,id DESC LIMIT 5`,
       );
       const reminders = await sql.query(
-        `SELECT id,due_at,offset_days,status,attempts,sent_at,last_error,status_reason,created_at
+        `SELECT id,kind,due_at,offset_days,status,attempts,sent_at,last_error,status_reason,created_at
          FROM payment_reminders WHERE tenant_id=$1 ORDER BY created_at DESC,id DESC LIMIT 10`, [tenantId],
       );
       const ownerAccess = await sql.query(

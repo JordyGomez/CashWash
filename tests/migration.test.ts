@@ -100,7 +100,7 @@ test('actualiza una base 0.1 existente, preserva datos y roles personalizados, a
               sql.query('SELECT version FROM schema_migrations ORDER BY version'),
             )
           ).map((v) => v.version),
-          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
         );
         assert.equal((await db.tx((sql) => sql.query('SELECT * FROM wash_orders'))).length, 0);
       } finally {

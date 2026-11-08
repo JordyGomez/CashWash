@@ -109,7 +109,8 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await terms.close();
   await page.request.post('http://127.0.0.1:3101/__test/reset-notices', { data: { email: ownerEmail } });
   await owner.reload();
-  await expect(owner.getByRole('dialog', { name: 'Términos claros y estas novedades', exact: true })).toBeVisible();
+  // La ventana muestra la versión más reciente primero; su título cambia en cada publicación.
+  await expect(owner.getByRole('dialog').filter({ hasText: 'Mejoramos CashWash. Esto es lo nuevo para ti' })).toBeVisible();
   await expect(owner.getByText('Resumen de hoy en Operación', { exact: true })).toBeVisible();
   await owner.screenshot({ path: '/tmp/cashwash-whats-new.png', animations: 'disabled' });
   await owner.getByRole('button', { name: 'Entendido', exact: true }).click();
@@ -208,4 +209,31 @@ test('un propietario que no aceptó los términos debe aceptarlos antes de conti
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Términos y condiciones de CashWash', exact: true })).toHaveCount(0);
+});
+
+test('al llegar la fecha de vencimiento el sistema se bloquea solo y se puede consultar en modo lectura', async ({ page }) => {
+  const email = randomUUID() + '@example.test', password = 'Frase de acceso con licencia vencida 2026';
+  const { invitationCode } = await (await page.request.post('http://127.0.0.1:3101/__test/invitation', { data: { email } })).json();
+  const registered = await page.request.post('/api/backend/auth/register', {
+    headers: { origin: 'http://127.0.0.1:3100' },
+    data: { email, password, businessName: 'Vence en pantalla', ownerName: 'Dueña', invitationCode, acceptTerms: true },
+  });
+  expect(registered.status()).toBe(201);
+  await page.goto('/');
+  await page.getByLabel('Correo o identificador de acceso', { exact: true }).fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Entrar a mi car wash', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  // Nadie marca la licencia como vencida: basta con que pase la fecha.
+  expect((await (await page.request.post('http://127.0.0.1:3101/__test/expire-license', { data: { email } })).json()).ok).toBe(true);
+  await page.reload();
+  const lock = page.getByRole('alertdialog', { name: 'Tu licencia de CashWash venció', exact: true });
+  await expect(lock).toBeVisible();
+  await expect(lock.getByText(/no se pueden recibir vehículos, cobrar ni hacer cambios/)).toBeVisible();
+  await expect(lock.getByRole('button', { name: 'Ver mi licencia y pagos' })).toBeVisible();
+  await page.screenshot({ path: '/tmp/cashwash-license-lock.png', animations: 'disabled' });
+  await lock.getByRole('button', { name: 'Consultar mi historial (solo lectura)' }).click();
+  await expect(lock).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
 });

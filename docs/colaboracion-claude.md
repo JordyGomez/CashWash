@@ -42,6 +42,14 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 
 ## Sesiones
 
+### 2026-11-08 — Claude de Yordi Gómez — licencia automática y soporte con control total (0.13, migración 012)
+
+- Pedido de Yordi Gómez: «que en modo soporte podamos controlar absolutamente todo como si fuéramos el dueño» y «automatiza más la licencia… que le llegue un correo de que está vencida y cuando la active otro de que fue activado nuevamente».
+- Soporte: la cuenta de soporte recibe todos los permisos del dueño (`supportPermissions`); sigue sin poder cambiar contraseñas del dueño ni aceptar términos por él. Términos revisados (`2026-11-08.2`, sección 7 y 4): los propietarios deberán aceptarlos otra vez.
+- Licencia: `apps/api/src/license-lifecycle.ts`. El vencimiento se aplica solo (al entrar el cliente o en el mantenimiento), deja auditoría «Sistema CashWash», encola «Tu licencia de CashWash venció»; al volver a estar vigente (pago, edición, prueba) encola «…ya está activo» / «…fue activado nuevamente». Pantalla de bloqueo en la web (`license-lock.tsx`).
+- Migración 012: revisión de términos del mismo día, `audit_events.actor_id` nullable, `payment_reminders.kind/details` y nueva clave única. Script `apps/api/sql/actualizar-produccion-0.13.sql`.
+- Pruebas: `tests/license-lifecycle.test.ts`, e2e de la pantalla de bloqueo. `npm run check`, `npm run test:postgres` (124/124) y Playwright (9/9) en verde.
+
 ### 2026-11-08 22:05 UTC — Claude de Yordi Gómez — 0.12 publicada en producción
 
 - Autorizado por Yordi Gómez. Copia previa (esquema 10). Despliegue `dpl_HRbxsTfdgvzoEnrwiR1QeZAcKDem` (commit `9ec9980`) y, al quedar listo, `apps/api/sql/actualizar-produccion-0.12.sql`.

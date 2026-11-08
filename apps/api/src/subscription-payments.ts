@@ -6,6 +6,7 @@ import type { Database, Sql } from './database.js';
 import { HttpError, requireValue } from './errors.js';
 import { cycleMonths, type BillingCycle } from './commercial.js';
 import { recordAllocations } from './revenue.js';
+import { noteLicenseChange } from './license-lifecycle.js';
 
 // Cobros manuales: LosYordis registra lo que recibe fuera del sistema y la licencia se renueva.
 // No hay proveedor de pagos, webhooks ni datos de tarjeta; el registro es interno y append-only.
@@ -150,7 +151,8 @@ export function registerSubscriptionPayments(
       // El pago confirma la fecha anterior: sus avisos pendientes ya no corresponden.
       await sql.query(
         `UPDATE payment_reminders SET status='CANCELLED',status_reason='Pago registrado',updated_at=now(),locked_until=NULL
-         WHERE tenant_id=$1 AND status IN ('PENDING','SENDING')`, [tenantId]);
+         WHERE tenant_id=$1 AND kind IN ('PAYMENT_DUE','LICENSE_EXPIRED') AND status IN ('PENDING','SENDING')`, [tenantId]);
+      await noteLicenseChange(sql, tenantId, license as never, after as never);
       await recordAllocations(sql, { tenantId, paymentId: payment.id, grossMinor: body.amountMinor, currency: body.currency, actorId: user.id });
       const amount = (body.amountMinor / 100).toFixed(2);
       await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, {

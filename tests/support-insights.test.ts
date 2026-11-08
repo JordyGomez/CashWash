@@ -39,15 +39,27 @@ test('modo soporte: entra y opera con límites, el cliente lo ve y queda registr
   assert.equal(seen.mode, 'observed');
   assert.equal(seen.by, 'Operador de pruebas');
 
-  // Opera el negocio, pero no toca accesos, roles, módulos ni la identidad de la empresa.
+  // Decisión de los propietarios: soporte controla todo lo que controla el dueño.
   const branch = await call('POST', '/v1/branches', { name: 'Creada por soporte' }, support);
   assert.equal(branch.statusCode, 201, branch.body);
   const roles = (await call('GET', '/v1/roles', undefined, owner)).json();
   assert.ok(!roles.some((r: any) => r.name === 'LOSYORDIS_SUPPORT'), 'el rol de soporte no se ofrece al dueño');
   const washer = roles.find((r: any) => r.name === 'WASHER');
+  const ownerRole = roles.find((r: any) => r.name === 'OWNER');
   const branchId = (await call('GET', '/v1/branches', undefined, owner)).json()[0].id;
-  assert.equal((await call('POST', '/v1/employees', { name: 'X', branchId, roleId: washer.id }, support)).statusCode, 403);
-  assert.equal((await call('PATCH', '/v1/tenant', { name: 'Cambiado', primaryColor: '#000000', version: 1 }, support)).statusCode, 403);
+  const hired = await call('POST', '/v1/employees', { name: 'Contratado por soporte', branchId, roleId: washer.id }, support);
+  assert.equal(hired.statusCode, 201, hired.body);
+  assert.equal((await call('POST', '/v1/employees/' + hired.json().id + '/reset-password', {}, support)).statusCode, 200);
+  assert.equal((await call('POST', '/v1/roles', { name: 'Encargado de turno', permissions: ['orders.read', 'orders.assign'] }, support)).statusCode, 201);
+  assert.equal((await call('PATCH', '/v1/modules/billing', { enabled: true }, support)).statusCode, 200);
+  const renamed = await call('PATCH', '/v1/tenant', { name: 'Lavado Soporte', legalName: 'Ajustado por soporte SRL', primaryColor: '#0f766e', version: 1 }, support);
+  assert.equal(renamed.statusCode, 200, renamed.body);
+  assert.equal((await call('GET', '/v1/audit', undefined, support)).statusCode, 200);
+  assert.equal((await call('GET', '/v1/subscription', undefined, support)).statusCode, 200);
+  // Igual que un dueño, no puede asignar el rol de propietario ni tomar la cuenta del dueño.
+  assert.equal((await call('POST', '/v1/employees', { name: 'Otro dueño', branchId, roleId: ownerRole.id }, support)).json().error, 'ROLE_ESCALATION');
+  const ownerId = (await call('GET', '/v1/me', undefined, owner)).json().id;
+  assert.equal((await call('POST', '/v1/employees/' + ownerId + '/reset-password', {}, support)).json().error, 'ROLE_ESCALATION');
   assert.equal((await call('POST', '/v1/auth/password', { currentPassword: 'x', newPassword: 'Contraseña nueva de soporte 2026' }, support)).statusCode, 403);
   assert.equal((await call('POST', '/v1/roles', { name: 'LOSYORDIS_SUPPORT', permissions: [] }, owner)).json().error, 'RESERVED_ROLE');
 
@@ -59,9 +71,9 @@ test('modo soporte: entra y opera con límites, el cliente lo ve y queda registr
   assert.ok(!(await call('GET', '/v1/operators?branchId=' + branchId, undefined, owner)).json().some((u: any) => u.id === supportUserId));
 
   // Cada acción queda firmada por soporte y el historial es visible para el dueño.
-  const audit = await db.tx((sql) => sql.query<{ action: string; actor_id: string }>("SELECT action,actor_id FROM audit_events WHERE action IN ('branch.created','support.started')"), tenantId);
-  assert.ok(audit.every((e) => e.actor_id === supportUserId));
-  assert.equal(audit.length, 2);
+  const audit = await db.tx((sql) => sql.query<{ action: string; actor_id: string }>("SELECT action,actor_id FROM audit_events WHERE action IN ('branch.created','support.started','employee.created','role.created','module.updated','tenant.updated')"), tenantId);
+  assert.ok(audit.every((e) => e.actor_id === supportUserId), 'todo lo hecho por soporte queda firmado por soporte');
+  assert.equal(audit.length, 6);
   const history = (await call('GET', '/v1/support/sessions', undefined, owner)).json();
   assert.equal(history[0].reason, reason);
   assert.equal(history[0].active, true);
@@ -89,9 +101,7 @@ test('modo soporte: entra y opera con límites, el cliente lo ve y queda registr
   assert.equal((await call('GET', '/v1/dashboard/today?branchId=' + randomUUID(), undefined, owner)).statusCode, 404);
   const progress = (await call('GET', '/v1/onboarding/progress', undefined, owner)).json();
   assert.equal(progress.total, 7);
-  assert.equal(progress.steps.find((s: any) => s.key === 'identity').done, false);
-  await call('PATCH', '/v1/tenant', { name: 'Lavado Soporte', legalName: 'Lavado Soporte SRL', primaryColor: '#0f766e', version: 1 }, owner);
-  assert.equal((await call('GET', '/v1/onboarding/progress', undefined, owner)).json().steps.find((s: any) => s.key === 'identity').done, true);
+  assert.equal((await call('GET', '/v1/onboarding/progress', undefined, owner)).json().steps.find((s: any) => s.key === 'identity').done, true, 'soporte ya completó la identidad');
 
   // Empresa eliminada: no se puede entrar en modo soporte.
   await call('POST', '/v1/platform/tenants/' + tenantId + '/delete', { confirmName: 'Lavado Soporte', reason });

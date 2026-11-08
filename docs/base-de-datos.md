@@ -1,6 +1,6 @@
 # Base de datos de CashWash
 
-Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 11 (migraciones `001` a `011` en `apps/api/migrations/`).
+Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 12 (migraciones `001` a `012` en `apps/api/migrations/`).
 
 ## Ideas clave antes de empezar
 
@@ -95,6 +95,7 @@ Una fila por empresa (`tenant_id` es la clave). Decide qué puede hacer el negoc
 ### `audit_events` — auditoría de cada empresa
 - `id`, `tenant_id`, `actor_id`, `action` (por ejemplo `license.updated`, `employee.created`), `resource_id`, `details` (JSON), `created_at`.
 - **Protección:** RLS por empresa; append-only. El historial de licencia de `/superadmin` se lee de aquí.
+- **Actor del sistema (0.13):** `actor_id` admite NULL solo para acciones automáticas (por ejemplo, el vencimiento de una licencia, con `details.automatic = true`); el historial lo muestra como «Sistema CashWash».
 
 ### `access_invitations` — invitaciones y códigos de acceso
 Global (sin RLS). Guarda solo el hash del código.
@@ -146,8 +147,9 @@ Cada pago que LosYordis recibe fuera del sistema (transferencia, efectivo, tarje
 Una única fila: `enabled`, `offsets_days` (por defecto `[7,2,0]`: siete días antes, dos días antes y el día del pago), `version`, `updated_by`, `updated_at`.
 
 ### `payment_reminders` (0.9)
-Cola e historial de correos de recordatorio: `tenant_id`, `channel` (EMAIL), `due_at` (fecha de pago a la que se refiere), `offset_days`, `recipient` (correo del propietario), `amount_minor`, `currency`, `status` (PENDING, SENDING, SENT, FAILED, CANCELLED, SKIPPED), `attempts`, `next_attempt_at`, `locked_until`, `last_error`, `provider`, `provider_message_id`, `sent_at`, `status_reason`.
-- **Sin duplicados:** clave única `(tenant_id, due_at, offset_days, channel)`.
+Cola e historial de correos de recordatorio y, desde 0.13, de avisos de licencia: `tenant_id`, `kind` (PAYMENT_DUE = recordatorio de pago; LICENSE_EXPIRED = licencia vencida; LICENSE_ACTIVATED = primera activación; LICENSE_REACTIVATED = activada de nuevo), `details` (JSON: si era prueba y el plan), `channel` (EMAIL), `due_at` (fecha de pago a la que se refiere), `offset_days`, `recipient` (correo del propietario), `amount_minor`, `currency`, `status` (PENDING, SENDING, SENT, FAILED, CANCELLED, SKIPPED), `attempts`, `next_attempt_at`, `locked_until`, `last_error`, `provider`, `provider_message_id`, `sent_at`, `status_reason`.
+- **Sin duplicados:** clave única `(tenant_id, kind, due_at, offset_days, channel)` (`payment_reminders_unique_notice`). En los avisos de licencia `due_at` es el vencimiento: un solo correo de «vencida» por vencimiento.
+- **Avisos de licencia:** antes de enviarse se comprueba que sigan siendo ciertos; si la licencia se reactivó antes de enviar el de «vencida», ese aviso pasa a CANCELLED.
 - **Cancelación:** si la empresa paga o cambia la fecha, los avisos pendientes pasan a CANCELLED.
 - **Reintentos:** 15 min, 30 min, 1 h y 2 h; al quinto intento pasa a FAILED. Sin proveedor configurado queda PENDING con `EMAIL_PROVIDER_NOT_CONFIGURED`, nunca SENT.
 - Tabla de plataforma (sin RLS), accesible solo desde rutas de superadmin y el trabajo programado.
@@ -199,7 +201,7 @@ Detectados y documentados, sin cambio por ahora:
 - **Tipos de importe mixtos.** Las tablas de caja usan `integer` (hasta ~RD$21 millones por fila, suficiente para un car wash); los pagos de suscripción y repartos usan `bigint`. Migrar caja a `bigint` exigiría reescribir tablas inmutables; no está justificado hoy.
 - **`wash_orders.bay` duplicado con `bay_id`.** Se conserva a propósito como texto histórico del área en el momento de la orden.
 - **`actor_name` en recibos y reembolsos.** Copia intencional del nombre del cajero para que el recibo no cambie si la persona se renombra.
-- **Auditoría por empresa exige actor humano.** `audit_events.actor_id` es obligatorio; las acciones automáticas (recordatorios, purgas) se registran en `platform_job_runs`.
+- **Auditoría por empresa con actor del sistema.** Desde 0.13 `audit_events.actor_id` puede ser NULL solo en acciones automáticas (vencimiento de licencia); recordatorios y purgas siguen en `platform_job_runs`.
 - **Recorrido de plataforma por empresa.** Métricas y recordatorios recorren las empresas una por una para no saltarse RLS. Es correcto y seguro, pero con miles de empresas convendrá paginar o precalcular.
 - **Licencias de prueba antiguas sin aprobación.** La migración 004 dejó algunas pruebas automáticas previas sin `approved_at`; siguen en modo consulta hasta que un superadmin las revise.
 

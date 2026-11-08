@@ -73,6 +73,13 @@ Solo superadmin, con motivo, nombre exacto y confirmación en dos pasos. Ningún
 Decisión de los propietarios: un superadmin puede entrar al panel de cualquier empresa **sin pedir permiso**, pero nunca a escondidas.
 - Motivo obligatorio y duración fija (15, 30, 60 o 120 minutos); una nueva entrada reemplaza la anterior.
 - El negocio ve un ojito en la barra superior mientras dura (quién y hasta cuándo) y conserva el historial de accesos en Configuración. Cada acción queda firmada por «Soporte LosYordis (nombre)» en su auditoría; inicio y fin también quedan en la auditoría de plataforma.
-- La cuenta de soporte opera el negocio, pero no tiene `roles.write`, `employees.write`, `modules.write`, `tenant.write` ni `audit.read`, ni puede cambiar contraseña. No puede listarse, asignarse, restablecerse ni reutilizarse su rol.
+- Desde 0.13 la cuenta de soporte tiene **todos los permisos del dueño** (equipo, roles, módulos, datos de la empresa, auditoría, suscripción), por decisión de los propietarios. Sigue sin poder cambiar su contraseña, aceptar términos en nombre del dueño, asignarse el rol de propietario ni restablecer la contraseña del dueño. No aparece en el equipo ni cuenta en el límite de personas, y su rol no se puede reutilizar.
 - El token de soporte solo viaja en cookie HttpOnly; la ruta que lo emite no está en la lista cerrada del BFF. Cerrar sesión en modo soporte revoca también la sesión guardada del superadmin.
 - No se puede entrar a empresas eliminadas.
+
+## Licencia automática (0.13)
+
+- La API decide con la hora del servidor: al pasar `expires_at` (o el fin de la gracia) toda escritura responde 403 `LICENSE_READ_ONLY`, aunque el estado guardado aún diga ACTIVE. Nadie tiene que marcarla como vencida.
+- El estado guardado se actualiza solo al entrar el cliente (`/v1/session/context`) o en el mantenimiento programado. El cambio queda en `audit_events` con actor del sistema («Sistema CashWash», `automatic: true`) y en la auditoría de plataforma (`license.auto_expired` / `license.auto_grace`).
+- Los correos de «vencida» y «activada» usan la misma cola segura de los recordatorios (sin duplicados, reintentos, idempotencia del proveedor) y se revalidan antes de enviarse. No contienen enlaces de pago ni tokens.
+- La pantalla de bloqueo es solo de interfaz: la protección real es la del servidor. En modo soporte no se muestra, pero las escrituras siguen bloqueadas igual.

@@ -21,7 +21,7 @@ export type Session = {
   user: { id: string; name: string; branchId: string | null };
   tenant: { id: string; name: string; primary_color: string; currency: string; timezone: string };
   permissions: Permission[];
-  license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean };
+  license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean; locked?: boolean; reason?: string | null };
   /** Aviso discreto de pago o fin de prueba; solo llega a quien administra el negocio. */
   subscriptionNotice?: SubscriptionNotice | null;
   /** Modo soporte: «self» si eres soporte, «observed» si LosYordis está revisando el panel. */

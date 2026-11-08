@@ -22,6 +22,7 @@ import { MotionToggle } from './motion';
 import { Board } from './board';
 import { SubscriptionNoticeCard } from './subscription-notice';
 import { SupportBanner, SupportEye } from './support-indicator';
+import { LicenseLock } from './license-lock';
 import type { Command } from './command-palette';
 
 // Secondary modules are downloaded on demand; the shared shell and primary board stay ready.
@@ -310,6 +311,7 @@ function Workspace({
     [branchId, setBranchId] = useState(''),
     [mobileNav, setMobileNav] = useState(false),
     [palette, setPalette] = useState(false),
+    [browseLocked, setBrowseLocked] = useState(false),
     [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   // Búsqueda rápida: Ctrl/Cmd + K desde cualquier pantalla.
   useEffect(() => {
@@ -562,13 +564,25 @@ function Workspace({
         <main id="main" className="main-content" tabIndex={-1} aria-busy={navigating}>
           {session.support?.mode === 'self' && <SupportBanner support={session.support} tenantName={session.tenant.name} />}
           <Notice>{message || context.error || branches.error}</Notice>
-          {session.license.readOnly && (
+          {session.license.readOnly && !(session.license.locked && !browseLocked && !supportSelf) && (
             <Notice kind="info">
               {session.license.approved
-                ? 'Tu licencia permite consultar el historial. Las nuevas operaciones están restringidas; contacta a LosYordis para regularizarla.'
+                ? session.license.locked && (session.license.reason ?? 'EXPIRED') === 'EXPIRED'
+                  ? 'Licencia vencida: estás viendo tu historial en modo de solo lectura. En cuanto se registre el pago, CashWash vuelve a funcionar.'
+                  : 'Tu licencia permite consultar el historial. Las nuevas operaciones están restringidas; contacta a LosYordis para regularizarla.'
                 : 'Tu licencia está pendiente de activación por LosYordis. Puedes consultar tus datos; las nuevas operaciones están bloqueadas.'}
             </Notice>
           )}
+          {session.license.locked && !supportSelf && !browseLocked ? (
+            <LicenseLock
+              reason={session.license.reason ?? 'EXPIRED'}
+              expiresAt={session.license.expiresAt}
+              tenantName={session.tenant.name}
+              isOwner={canSeeSubscription}
+              onSubscription={() => { setBrowseLocked(true); openSubscription(); }}
+              onBrowse={() => setBrowseLocked(true)}
+            />
+          ) : (
           <div className="work-panel" role="region" aria-label="Espacio de trabajo">
             <Suspense fallback={<ScreenLoading />}>
               {view === 'board' && (
@@ -618,6 +632,7 @@ function Workspace({
               {view === 'password' && <PasswordForm onChanged={onPasswordChanged} />}
             </Suspense>
           </div>
+          )}
         </main>
         {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
         {session.termsPending && !supportSelf && (

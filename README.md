@@ -2,6 +2,8 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
+**Estado 0.13.0:** la licencia se cuida sola: al llegar la fecha de vencimiento el cliente ve su licencia vencida y una pantalla de bloqueo (solo consulta), recibe un correo «Tu licencia de CashWash venció» y, al registrarse el pago o reactivarla, otro «Tu sistema CashWash fue activado nuevamente». El modo soporte controla la empresa como su dueño (salvo cambiar la contraseña del dueño y aceptar términos por él).
+
 **Estado 0.12.0:** términos y condiciones públicos en `/terminos` con aceptación obligatoria y registrada, y ventana de «Novedades» que explica cada actualización en lenguaje sencillo una sola vez.
 
 **Estado 0.11.0:** modo soporte de LosYordis (entrar al panel de una empresa con ojito visible para el cliente, motivo, tiempo límite e historial), resumen del día con indicadores y llegadas por hora, guía de primeros pasos y búsqueda rápida Ctrl+K.

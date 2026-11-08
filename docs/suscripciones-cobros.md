@@ -21,6 +21,8 @@ Estado al 2026-11-08 (versión 0.9). Describe cómo cobra LosYordis las suscripc
 - **Ejecución.** En el servidor: Vercel Cron diario (`/api/cron/maintenance`, requiere `CRON_SECRET`), `JOBS_INTERVAL_MINUTES` en un servidor propio, o «Ejecutar revisión ahora» en el panel. No depende de que nadie tenga la web abierta.
 - **Historial.** `/superadmin` → Recordatorios: estado, destinatario, intentos y motivo de cada aviso; Detalle de empresa muestra los suyos.
 
+**Avisos de licencia (0.13).** La misma cola envía «Tu licencia de CashWash venció» al vencer y «Tu sistema CashWash fue activado nuevamente» al registrar el pago (detalle en `docs/licencias.md`). Registrar un pago cancela tanto los recordatorios pendientes como un aviso de vencimiento aún no enviado.
+
 Credenciales necesarias: `RESEND_API_KEY` (API key de Resend con permiso de envío) y `EMAIL_FROM` con un dominio verificado en Resend (registros SPF/DKIM en el DNS de LosYordis). Para usar otro proveedor basta con implementar la interfaz `EmailProvider` de `apps/api/src/email.ts`.
 
 ## Pago en línea y suscripción recurrente: investigación

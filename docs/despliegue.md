@@ -93,4 +93,8 @@ Mismo procedimiento que 0.10: `apps/api/sql/actualizar-produccion-0.11.sql` (sol
 
 Mismo procedimiento: `apps/api/sql/actualizar-produccion-0.12.sql` (solo desde el esquema 10) junto con el despliegue de producción del build 0.12. Crea `terms_acceptances` y `auth_users.release_notes_seen`; las cuentas existentes quedan en `0.10.0` para ver las novedades de 0.11 y 0.12. Los propietarios existentes deberán aceptar los términos la próxima vez que entren.
 
+## Actualizar a 0.13 (migración 012)
+
+Mismo procedimiento: `apps/api/sql/actualizar-produccion-0.13.sql` (solo desde el esquema 11) junto con el despliegue de producción del build 0.13. Permite revisiones de términos del mismo día (`AAAA-MM-DD.N`), actor del sistema en `audit_events` y las columnas `kind`/`details` de `payment_reminders` con su nueva clave única. No modifica datos. Los propietarios deberán aceptar la revisión `2026-11-08.2` de los términos al entrar. Los correos de licencia requieren `RESEND_API_KEY` y `EMAIL_FROM`; sin ellos quedan pendientes, nunca se fingen.
+
 No se desplegó a producción desde esta sesión. El 2026-11-08 se promovió la vista previa del PR #2 a producción antes de migrar: la API se negó a arrancar (protección de esquema) y la web mostró «No podemos conectar con el servicio». Se corrige aplicando la actualización anterior o volviendo al despliegue de `main`.

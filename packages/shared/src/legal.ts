@@ -4,7 +4,7 @@
 // Texto preparado por LosYordis; debe revisarlo un abogado en República Dominicana antes de
 // considerarse definitivo (ver docs/terminos-y-novedades.md).
 
-export const termsVersion = '2026-11-08';
+export const termsVersion = '2026-11-08.2';
 export const termsUpdated = '8 de noviembre de 2026';
 
 export type TermsSection = { id: string; title: string; paragraphs: string[] };
@@ -41,7 +41,8 @@ export const termsSections: TermsSection[] = [
     paragraphs: [
       'El Cliente paga el precio acordado en cada período. La fecha de vencimiento de la licencia y la fecha del próximo pago pueden no coincidir; ambas se muestran en Configuración, en «Mi licencia».',
       'Hoy la renovación es manual: el Cliente paga por los medios que indique LosYordis y LosYordis registra el pago, que renueva la licencia. No se hacen cargos automáticos a tarjetas. Si en el futuro se habilita la renovación automática, solo se aplicará si el Cliente la autoriza expresamente.',
-      'Enviamos avisos dentro del sistema y por correo antes de la fecha de pago. Si el pago no se recibe, la licencia puede pasar a pago pendiente, período de gracia o suspensión. Durante una suspensión el Cliente conserva acceso de consulta a su historial.',
+      'Enviamos avisos dentro del sistema y por correo antes de la fecha de pago. Si la licencia llega a su fecha de vencimiento sin renovarse, el sistema la marca como vencida de forma automática, deja de permitir operaciones y se lo avisamos por correo; si se acordó un período de gracia, el bloqueo ocurre al terminar la gracia. Mientras esté vencida o suspendida, el Cliente conserva acceso de consulta a su historial.',
+      'Cuando se registra el pago o se reactiva la licencia, CashWash vuelve a funcionar de inmediato y se lo avisamos por correo.',
       'Salvo acuerdo escrito distinto o lo que exija la ley, los pagos de períodos ya iniciados no son reembolsables.',
     ],
   },
@@ -66,9 +67,9 @@ export const termsSections: TermsSection[] = [
     id: 'soporte',
     title: '7. Soporte y acceso de LosYordis a la cuenta',
     paragraphs: [
-      'Para ayudar al Cliente (por ejemplo, registrar un cobro, corregir una orden o configurar servicios), el equipo de LosYordis puede entrar al panel del Cliente en «modo soporte», sin necesidad de una solicitud previa.',
+      'Para ayudar al Cliente (por ejemplo, registrar un cobro, corregir una orden, configurar servicios o preparar el equipo), el equipo de LosYordis puede entrar al panel del Cliente en «modo soporte», sin necesidad de una solicitud previa. En modo soporte LosYordis puede hacer todo lo que puede hacer el propietario: operar, cobrar, configurar el negocio, los módulos, los roles y el equipo.',
       'Cada acceso de soporte tiene un motivo registrado y un tiempo máximo. Mientras dura, el Cliente ve un indicador (un ojo) en la parte superior de su panel. Todo lo que se hace en modo soporte queda registrado con el nombre de la persona de LosYordis y el Cliente puede consultar el historial de accesos en Configuración.',
-      'En modo soporte no se pueden cambiar contraseñas, roles, empleados, módulos ni los datos de identidad de la empresa.',
+      'En modo soporte no se puede cambiar la contraseña del propietario ni aceptar estos términos en nombre del Cliente. El Cliente puede pedir en cualquier momento que se deshaga un cambio hecho por soporte; cada cambio queda identificado en su historial.',
     ],
   },
   {

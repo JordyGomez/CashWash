@@ -14,10 +14,12 @@ import { permissions, type Permission } from '../../../packages/shared/src/modul
 // Cada acción queda firmada por la cuenta «Soporte LosYordis (nombre)» de esa empresa.
 
 export const supportRoleName = 'LOSYORDIS_SUPPORT';
-/** Soporte opera el negocio, pero no cambia accesos, roles, módulos ni la identidad de la empresa. */
-export const supportPermissions: Permission[] = permissions.filter(
-  (p) => !['roles.write', 'employees.write', 'modules.write', 'tenant.write', 'audit.read'].includes(p),
-);
+/**
+ * Decisión de los propietarios (2026-11-08): en modo soporte LosYordis puede hacer todo lo que
+ * puede el dueño. Solo quedan fuera actos personales del dueño: cambiar su contraseña (la cuenta
+ * de soporte no tiene una) y aceptar los términos en nombre de la empresa.
+ */
+export const supportPermissions: Permission[] = [...permissions];
 const founderNames: Record<string, string> = {
   'jordygtbusiness@gmail.com': 'Yordi Gómez',
   'yordilewis@gmail.com': 'Yordi Lewis',

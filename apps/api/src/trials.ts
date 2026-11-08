@@ -6,6 +6,7 @@ import { HttpError, requireValue } from './errors.js';
 import { commercialTerms } from './access.js';
 import { hasActiveContract, maxTrialDays, type CommercialLicense } from './commercial.js';
 import { platformAdmin, type CurrentUser } from './platform-auth.js';
+import { noteLicenseChange } from './license-lifecycle.js';
 import { moduleDefinitions, type ModuleKey } from '../../../packages/shared/src/modules.js';
 
 // Pruebas gratuitas: solo un superadmin las autoriza, siempre con motivo, versión leída y
@@ -33,6 +34,7 @@ export function registerTrials(app: FastifyInstance, db: Database, currentUser: 
   }
   async function record(sql: Sql, user: { id: string }, tenantId: string, before: License, after: unknown, trial: Record<string, unknown>, why: string) {
     await audit(sql, { id: user.id, tenant_id: tenantId }, 'license.updated', tenantId, { reason: why, before, after, trial });
+    await noteLicenseChange(sql, tenantId, before as never, after as never);
   }
 
   app.post('/v1/platform/tenants/:id/trial', async (request, reply) => {

@@ -4,6 +4,7 @@ import type { Audit, User } from './context.js';
 import type { Database } from './database.js';
 import { commercialTerms } from './access.js';
 import { HttpError, requireValue } from './errors.js';
+import { noteLicenseChange } from './license-lifecycle.js';
 import { moduleDefinitions, type ModuleKey } from '../../../packages/shared/src/modules.js';
 
 export function registerLicensing(
@@ -62,6 +63,8 @@ export function registerLicensing(
       await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, {
         reason: body.reason, before, after: row,
       });
+      // Correo de activación (o de vencimiento) si el cambio enciende o apaga el sistema.
+      await noteLicenseChange(sql, tenantId, before as never, row as never);
       return row;
     }, tenantId);
     return reply.header('Cache-Control', 'no-store').send(result);
@@ -82,8 +85,8 @@ export function registerLicensing(
           [query.cursor],
         ))[0]);
       const events = await sql.query<{ id: string }>(
-        `SELECT e.id,e.action,e.actor_id,u.display_name AS actor_name,e.details,e.created_at
-         FROM audit_events e JOIN auth_users u ON u.id=e.actor_id
+        `SELECT e.id,e.action,e.actor_id,coalesce(u.display_name,'Sistema CashWash') AS actor_name,e.details,e.created_at
+         FROM audit_events e LEFT JOIN auth_users u ON u.id=e.actor_id
          WHERE e.action IN ('license.approved','license.updated')
            AND ($1::uuid IS NULL OR (e.created_at,e.id)<
              (SELECT created_at,id FROM audit_events WHERE id=$1))

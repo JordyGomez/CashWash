@@ -103,3 +103,10 @@ export function splitByShares<T extends { id: string; share_bps: number }>(total
   }
   return parts.map((p) => ({ beneficiary: p.beneficiary, amount: p.amount }));
 }
+
+/** La licencia permite operar (escribir) en este momento, según la hora del servidor. */
+export function licenseAllowsWrites(license: { status: string; expires_at: Date | string; grace_until?: Date | string | null; approved_at: Date | string | null }, now = Date.now()): boolean {
+  if (!license.approved_at) return false;
+  if (['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(license.status) && new Date(license.expires_at).getTime() > now) return true;
+  return ['PAST_DUE', 'GRACE_PERIOD'].includes(license.status) && license.grace_until != null && new Date(license.grace_until).getTime() > now;
+}

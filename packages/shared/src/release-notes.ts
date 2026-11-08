@@ -16,6 +16,31 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const releases: Release[] = [
   {
+    version: '0.13.0',
+    date: '8 de noviembre de 2026',
+    title: 'Te podemos ayudar con todo',
+    items: [
+      {
+        icon: 'eye',
+        title: 'Ayuda completa desde soporte',
+        text: 'Cuando necesites ayuda, nuestro equipo podrá hacer en tu panel lo mismo que tú: cobrar, configurar servicios, preparar a tu equipo, ajustar permisos o activar funciones. Siempre verás el ojito mientras estemos dentro y todo quedará anotado con nuestro nombre.',
+        audience: 'owner',
+      },
+      {
+        icon: 'clock',
+        title: 'Tu licencia se cuida sola',
+        text: 'Si llega la fecha de vencimiento sin que se registre tu pago, CashWash se pausa solo y te avisamos por correo. Tu información queda guardada y puedes consultarla. En cuanto registremos tu pago, vuelve a funcionar al momento y te llega un correo confirmándolo.',
+        audience: 'owner',
+      },
+      {
+        icon: 'check',
+        title: 'Actualizamos los términos',
+        text: 'Ajustamos los términos para explicar cómo te ayudamos desde soporte y qué pasa cuando vence tu licencia. Te pediremos aceptarlos una vez al entrar.',
+        audience: 'owner',
+      },
+    ],
+  },
+  {
     version: '0.12.0',
     date: '8 de noviembre de 2026',
     title: 'Términos claros y estas novedades',

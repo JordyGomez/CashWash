@@ -219,14 +219,17 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     const notice = (await call('GET', '/v1/session/context', undefined, A.token)).json().subscriptionNotice;
     assert.equal(notice.kind, 'payment');
     assert.equal(notice.stage, 'soon');
-    const before = email.sent.length;
+    // Solo cuentan los recordatorios de pago de esta empresa (la base puede ser compartida
+    // con otras pruebas y los correos de activación van por otra vía).
+    const renewals = () => email.sent.filter((m) => m.to === A.email && m.subject.includes('renovación'));
+    const before = renewals().length;
     const run = await call('POST', '/v1/platform/reminders/run', {});
     assert.equal(run.statusCode, 200, run.body);
-    const mine = async () => (await call('GET', '/v1/platform/reminders?tenantId=' + A.tenantId)).json().items as any[];
+    const mine = async () => (await call('GET', '/v1/platform/reminders?kind=PAYMENT_DUE&tenantId=' + A.tenantId)).json().items as any[];
     let rows = await mine();
     assert.deepEqual(rows.map((r) => [r.offset_days, r.status]).sort(), [[2, 'SENT'], [7, 'SKIPPED']]);
-    assert.equal(email.sent.length, before + 1);
-    const message = email.sent.at(-1)!;
+    assert.equal(renewals().length, before + 1);
+    const message = renewals().at(-1)!;
     assert.equal(message.to, A.email);
     assert.equal(message.subject, 'Tu próxima renovación de CashWash');
     assert.match(message.text, /Avisos A/);
@@ -234,7 +237,7 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     assert.doesNotMatch(message.html, /<script/i);
     await call('POST', '/v1/platform/reminders/run', {});
     assert.equal((await mine()).length, 2, 'una segunda ejecución no duplica avisos');
-    assert.equal(email.sent.length, before + 1);
+    assert.equal(renewals().length, before + 1);
     // Día del vencimiento: un único aviso nuevo; luego el pago cancela lo pendiente.
     email.configured = false;
     await db.tx((sql) => sql.query("UPDATE licenses SET expires_at=now()+interval '1 minute'"), A.tenantId);
@@ -256,7 +259,7 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     const failing = fakeEmail([{ ok: false, retryable: true, error: 'HTTP_503' }]);
     const { runMaintenance } = await import('../apps/api/src/reminders.js');
     await runMaintenance(db, { email: failing, appOrigin: 'https://cashwash.example' }, 'MANUAL');
-    const retry = (await call('GET', '/v1/platform/reminders?tenantId=' + B.tenantId)).json().items[0];
+    const retry = (await call('GET', '/v1/platform/reminders?kind=PAYMENT_DUE&tenantId=' + B.tenantId)).json().items[0];
     assert.equal(retry.status, 'PENDING');
     assert.equal(retry.attempts, 1);
     assert.ok(Date.parse(retry.next_attempt_at) > Date.now() + 10 * 60000);
@@ -267,7 +270,7 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     const off = await call('PATCH', '/v1/platform/reminders/settings', { version: settings.version, enabled: false, offsetsDays: [5, 1], reason });
     assert.equal(off.statusCode, 200, off.body);
     await call('POST', '/v1/platform/reminders/run', {});
-    assert.equal((await call('GET', '/v1/platform/reminders?tenantId=' + B.tenantId)).json().items[0].status, 'CANCELLED');
+    assert.equal((await call('GET', '/v1/platform/reminders?kind=PAYMENT_DUE&tenantId=' + B.tenantId)).json().items[0].status, 'CANCELLED');
     await call('PATCH', '/v1/platform/reminders/settings', { version: off.json().version, enabled: true, offsetsDays: [7, 2, 0], reason });
     assert.equal((await call('PATCH', '/v1/platform/reminders/settings', { version: 1, enabled: true, offsetsDays: [2, 2], reason })).statusCode, 400);
     // Cron: oculto sin secreto correcto.
@@ -321,8 +324,14 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     assert.ok(metrics.json().tenants.selfService >= 4);
     assert.equal(metrics.json().integrations.dgii, 'not_configured');
     assert.equal(metrics.json().integrations.recurringBilling, 'not_available');
-    const audit = await call('GET', '/v1/platform/audit?limit=100');
-    const actions = new Set(audit.json().items.map((e: any) => e.action));
+    // Recorre todas las páginas: en PostgreSQL la base se comparte con otras pruebas.
+    const actions = new Set<string>();
+    for (let cursor = ''; ;) {
+      const page = (await call('GET', '/v1/platform/audit?limit=100' + (cursor ? '&cursor=' + cursor : ''))).json();
+      for (const e of page.items) actions.add(e.action);
+      if (!page.hasMore) break;
+      cursor = page.nextCursor;
+    }
     for (const a of ['tenant.self_registered', 'tenant.created_for_client', 'tenant.registration_rejected', 'reminders.settings_updated', 'allocation.transferred'])
       assert.ok(actions.has(a), a);
   });

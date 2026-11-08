@@ -21,6 +21,9 @@ import { registerTenantDeletion } from './tenant-deletion.js';
 import { isSupportAccount, registerSupport, supportRoleName, supportState } from './support.js';
 import { registerInsights } from './insights.js';
 import { registerTerms, termsAndNotes } from './terms.js';
+import { licenseAllowsWrites } from './commercial.js';
+import { effectiveLicense, syncLicenseExpiry } from './license-lifecycle.js';
+import { deliverPending } from './reminders.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
@@ -36,11 +39,7 @@ const password = z.string().min(15).max(128);
 const loginSchema = z.object({ email, password: z.string().min(1).max(128), code: z.string().regex(/^\d{6}$/).optional() }).strict();
 const settingSchema = z.object({ name: label, legalName: label.nullable().optional(), rnc: z.string().regex(/^(\d{9}|\d{11})$/).nullable().optional(), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i), version: z.number().int().positive() }).strict();
 
-export function licenseAllowsWrites(license: License, now = Date.now()): boolean {
-  if (!license.approved_at) return false;
-  if (['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(license.status) && new Date(license.expires_at).getTime() > now) return true;
-  return ['PAST_DUE', 'GRACE_PERIOD'].includes(license.status) && license.grace_until !== null && new Date(license.grace_until).getTime() > now;
-}
+export { licenseAllowsWrites } from './commercial.js';
 export type AppOptions = {
   mfaKey?: string; logger?: boolean;
   /** Proveedor de correo de los recordatorios; sin configurar no se envía nada. */
@@ -140,7 +139,19 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     return { token, expiresIn: 28800, mustChangePassword: user.must_change_password };
   });
   app.get('/v1/me', async (request) => { const user = await currentUser(request, true); return { id: user.id, email: user.email, name: user.display_name, tenantId: user.tenant_id, branchId: user.branch_id, platformAdmin: user.platform_admin, mustChangePassword: user.must_change_password }; });
+  // Envía al instante los avisos recién encolados (vencida, activada); sin bloquear la respuesta.
+  // Si el proceso se detiene antes, el trabajo programado los envía después.
+  const sendNow = () => { void deliverPending(db, { email, appOrigin }).catch(() => undefined); };
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.statusCode < 300 && request.method !== 'GET' && request.url.startsWith('/v1/platform/tenants/')) sendNow();
+  });
   app.get('/v1/session/context', async (request, reply) => {
+    // Vencimiento automático en el mismo instante en que el cliente usa el sistema.
+    const viewer = await currentUser(request);
+    if (viewer.tenant_id) {
+      const changed = await db.tx((sql) => syncLicenseExpiry(sql, viewer.tenant_id!), viewer.tenant_id);
+      if (changed) sendNow();
+    }
     // Describe exclusivamente la sesión propia, incluso con un rol sin permisos.
     // Los endpoints de negocio siguen exigiendo cada permiso en tenantAction.
     const result = await tenantAction(request, null, false, async (sql, c) => {
@@ -150,7 +161,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
         user: { id: c.user.id, name: c.user.display_name, branchId: c.user.branch_id },
         tenant,
         permissions: c.permissions,
-        license: { status: c.license.status, expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) },
+        license: { ...effectiveLicense(c.license as never), expiresAt: c.license.expires_at, readOnly: !licenseAllowsWrites(c.license), approved: Boolean(c.license.approved_at) },
         // Aviso discreto de próximo pago: solo para quien administra el negocio.
         subscriptionNotice: c.permissions.includes('tenant.write') ? subscriptionSummary(c.license).notice : null,
         // Modo soporte: «self» para quien ayuda, «observed» para el equipo del negocio (el ojito).

@@ -333,7 +333,7 @@ type Overview = {
   branches: { id: string; name: string; address: string; people: number; bays: number }[];
   modules: { module_key: string; enabled: boolean }[];
   payments: { id: string; recorded_at: string; amount_minor: number; currency: string; period_end: string }[];
-  reminders: { id: string; due_at: string; offset_days: number; status: string; sent_at: string | null; last_error: string | null }[];
+  reminders: { id: string; kind?: string; due_at: string; offset_days: number; status: string; sent_at: string | null; last_error: string | null }[];
   ownerAccess: { id: string; expires_at: string; consumed_at: string | null; revoked_at: string | null }[];
   terminals: { id: string; provider: string; label: string; status: string }[];
   fiscal: { environment: string; status: string } | null;
@@ -342,6 +342,13 @@ const sources: Record<string, string> = { INVITATION: 'Invitación con licencia'
 export const reminderStates: Record<string, string> = {
   PENDING: 'Pendiente', SENDING: 'Enviando', SENT: 'Enviado', FAILED: 'Fallido', CANCELLED: 'Cancelado', SKIPPED: 'Omitido',
 };
+export const reminderKinds: Record<string, string> = {
+  PAYMENT_DUE: 'Recordatorio de pago', LICENSE_EXPIRED: 'Licencia vencida',
+  LICENSE_ACTIVATED: 'Sistema activado', LICENSE_REACTIVATED: 'Activado nuevamente',
+};
+const reminderLine = (r: { kind?: string; due_at: string; offset_days: number }) => (r.kind ?? 'PAYMENT_DUE') === 'PAYMENT_DUE'
+  ? formatDate(r.due_at) + ' · ' + r.offset_days + ' día(s) antes'
+  : reminderKinds[r.kind!] + ' · ' + formatDate(r.due_at);
 export function CompanyDetail({ company, onClose, onChanged }: { company: PanelCompany; onClose: () => void; onChanged: (message: string) => void }) {
   const overview = useResource<Overview>('/platform/tenants/' + company.id + '/overview');
   const action = useAction(), [code, setCode] = useState('');
@@ -390,7 +397,7 @@ export function CompanyDetail({ company, onClose, onChanged }: { company: PanelC
           ) : <p className="help">Sin pagos registrados.</p>}
           <h3>Recordatorios enviados</h3>
           {o.reminders.length ? (
-            <ul className="plain-list">{o.reminders.map((r) => <li key={r.id}>{formatDate(r.due_at)} · {r.offset_days} día(s) antes · {reminderStates[r.status]}{r.last_error ? ' · ' + r.last_error : ''}</li>)}</ul>
+            <ul className="plain-list">{o.reminders.map((r) => <li key={r.id}>{reminderLine(r)} · {reminderStates[r.status]}{r.last_error ? ' · ' + r.last_error : ''}</li>)}</ul>
           ) : <p className="help">Ningún recordatorio todavía.</p>}
           <h3>Terminales e integraciones</h3>
           <p>{o.terminals.length ? o.terminals.map((t) => t.label + ' (' + t.provider + ', ' + (t.status === 'ACTIVE' ? 'activa' : 'pendiente de certificación') + ')').join(' · ') : 'Sin terminales registradas.'}</p>
@@ -422,11 +429,12 @@ type ReminderSettings = {
   provider: { name: string; configured: boolean }; scheduler: { cronConfigured: boolean };
   lastRuns: { id: string; trigger: string; started_at: string; summary: Record<string, number>; error: string | null }[];
 };
-type Reminder = { id: string; tenant_id: string; due_at: string; offset_days: number; recipient: string; status: string; attempts: number; last_error: string | null; sent_at: string | null; status_reason: string | null; created_at: string };
+type Reminder = { id: string; tenant_id: string; kind: string; due_at: string; offset_days: number; recipient: string; status: string; attempts: number; last_error: string | null; sent_at: string | null; status_reason: string | null; created_at: string };
 export function RemindersPanel() {
   const settings = useResource<ReminderSettings>('/platform/reminders/settings');
-  const [status, setStatus] = useState('');
-  const list = useResource<{ items: Reminder[] }>('/platform/reminders' + (status ? '?status=' + status : ''));
+  const [status, setStatus] = useState(''), [kind, setKind] = useState('');
+  const filters = new URLSearchParams(Object.entries({ status, kind }).filter(([, v]) => v)).toString();
+  const list = useResource<{ items: Reminder[] }>('/platform/reminders' + (filters ? '?' + filters : ''));
   const action = useAction(() => settings.refresh());
   const [saved, setSaved] = useState('');
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -482,14 +490,20 @@ export function RemindersPanel() {
             {Object.entries(reminderStates).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
           </select>
         </Field>
+        <Field label="Tipo de aviso">
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">Todos</option>
+            {Object.entries(reminderKinds).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+          </select>
+        </Field>
         {!list.data ? <Loading /> : list.data.items.length === 0 ? <p className="help">Sin avisos.</p> : (
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Fecha de pago</th><th>Anticipación</th><th>Destinatario</th><th>Estado</th><th>Intentos</th><th>Detalle</th></tr></thead>
+              <thead><tr><th>Tipo</th><th>Fecha</th><th>Anticipación</th><th>Destinatario</th><th>Estado</th><th>Intentos</th><th>Detalle</th></tr></thead>
               <tbody>
                 {list.data.items.map((r) => (
                   <tr key={r.id}>
-                    <td>{formatDate(r.due_at)}</td><td>{r.offset_days} día(s)</td><td>{r.recipient}</td>
+                    <td>{reminderKinds[r.kind] ?? r.kind}</td><td>{formatDate(r.due_at)}</td><td>{r.kind === 'PAYMENT_DUE' ? r.offset_days + ' día(s)' : '—'}</td><td>{r.recipient}</td>
                     <td><span className={'pill pill-' + r.status.toLowerCase()}>{reminderStates[r.status]}</span></td>
                     <td>{r.attempts}</td><td>{r.sent_at ? 'Enviado ' + formatDate(r.sent_at, true) : r.status_reason ?? r.last_error ?? '—'}</td>
                   </tr>
@@ -732,7 +746,8 @@ export function SupportPanel({ company, onClose }: { company: PanelCompany; onCl
         <Icon name="eye" size={18} />
         <p>
           Verás y usarás el panel de {company.name} como su dueño, para ayudarle (por ejemplo, registrar un cobro).
-          No podrás cambiar contraseñas, roles, empleados, módulos ni los datos de la empresa. El cliente verá un ojito
+          Tendrás el mismo control que su dueño (equipo, roles, módulos, datos del negocio, caja y todo lo demás), excepto
+          cambiar la contraseña del dueño o aceptar los términos por él. El cliente verá un ojito
           mientras estés dentro y cada acción quedará firmada como «Soporte LosYordis» en su historial.
         </p>
       </div>
