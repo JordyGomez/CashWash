@@ -370,6 +370,36 @@ textarea:focus-visible {
   animation: notice-in 220ms var(--motion-ease) backwards;
 }
 
+/* Empresas eliminadas: archivo de solo lectura, sin relieve de acción. */
+.company-deleted {
+  opacity: 0.85;
+  border-style: dashed;
+  box-shadow: var(--recess);
+}
+.deletion-record,
+.deletion-warning {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger-fill), transparent 60%);
+  background: color-mix(in srgb, var(--danger-fill), transparent 94%);
+  font-size: 13px;
+}
+.deletion-warning ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.deletion-record code {
+  font-size: 12px;
+}
+.deletion-record .button {
+  justify-self: start;
+}
+
 /* Acceso: opciones secundarias de alta, discretas. */
 .auth-switch-options {
   display: flex;

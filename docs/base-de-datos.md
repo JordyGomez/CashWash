@@ -1,6 +1,6 @@
 # Base de datos de CashWash
 
-Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 8 (migraciones `001` a `008` en `apps/api/migrations/`).
+Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 9 (migraciones `001` a `009` en `apps/api/migrations/`).
 
 ## Ideas clave antes de empezar
 
@@ -57,8 +57,9 @@ erDiagram
 ### `tenants` — empresas
 Un car wash cliente de CashWash.
 - `id`; `name` (nombre comercial, 1–120); `legal_name` (razón social); `rnc` (RNC o cédula, 9 u 11 dígitos); `currency` (siempre DOP para operación); `timezone` (por defecto `America/Santo_Domingo`); `primary_color` (color de marca en la web); `version`; `created_at`.
+- `deleted_at` y `deleted_by` (0.10): fecha y superadmin que eliminó la empresa. Ambos vacíos o ambos llenos.
 - `registration_source` (0.9): `INVITATION` (invitación con licencia), `SELF_SERVICE` (el cliente se registró) o `PLATFORM` (LosYordis la creó). `contact_phone` (opcional).
-- **Protección:** RLS por `id`. **Lo modifican:** el alta (`/v1/auth/register`, `/v1/auth/signup`, `/v1/platform/tenants`) y el propietario en Configuración (`PATCH /v1/tenant`, con versión).
+- **Protección:** RLS por `id`. Desde 0.10 un trigger impide **borrar** cualquier empresa y **modificar** una empresa eliminada; otro impide cambiar la licencia de una empresa eliminada (la API responde `409 TENANT_DELETED`). **Lo modifican:** el alta (`/v1/auth/register`, `/v1/auth/signup`, `/v1/platform/tenants`) y el propietario en Configuración (`PATCH /v1/tenant`, con versión).
 
 ### `branches` — sucursales
 - `id`, `tenant_id`, `name`, `address`, `created_at`. Única por `(tenant_id, id)`.
@@ -157,6 +158,11 @@ Bitácora de cada ejecución del mantenimiento: `trigger` (SCHEDULE o MANUAL), `
 ### `platform_beneficiaries` y `revenue_allocations` (0.9)
 - `platform_beneficiaries`: Yordi Gómez y Yordi Lewis con `share_bps` 5000 cada uno (5000 = 50 %). Datos bancarios opcionales: `bank_name`, `account_holder` y **solo** `account_last4`. La participación no se edita por la API.
 - `revenue_allocations`: una fila por pago y beneficiario: `gross_minor`, `fee_minor` (comisión), `share_bps`, `amount_minor` (su parte; la suma de las partes es exactamente el neto), `status` (PENDING_TRANSFER, TRANSFERRED, RECONCILED), `transfer_reference`, `transferred_at`. Los importes son inmutables (trigger); solo avanza el estado. No ejecuta transferencias: registra las que una persona hace en su banco.
+
+### `tenant_deletions` (0.10) — archivo permanente de empresas eliminadas
+Una fila por empresa eliminada: `tenant_id` (único), `tenant_name`, `deleted_by`, `deleted_at`, `reason` (10–500 caracteres), `row_counts` (cuántas filas había en cada tabla), `snapshot` (copia JSON completa de todas sus tablas: empresa, sucursales, roles, licencia, módulos, auditoría, clientes, vehículos, servicios, órdenes e historial, caja, recibos, pagos de suscripción, datos fiscales, terminales, cuentas sin contraseñas ni secretos, invitaciones sin hashes, recordatorios y repartos) y `snapshot_sha256`, calculado por la base sobre el JSON guardado. Se verifica con `SELECT encode(sha256(snapshot::text::bytea),'hex') = snapshot_sha256 FROM tenant_deletions`. Append-only: el runtime solo puede leer e insertar y un trigger rechaza `UPDATE` y `DELETE`. Tabla de plataforma, accesible solo por superadmin.
+
+**Eliminar no borra nada.** Además del archivo, los datos originales siguen en sus tablas. Lo que cambia: las cuentas se desactivan (su correo pasa a `eliminado.<id>@cashwash.invalid` para que el original pueda volver a registrarse; el correo real queda en el archivo), se cierran sesiones e invitaciones, se cancelan recordatorios, la licencia pasa a CANCELLED y la empresa queda congelada.
 
 ## 5. Preparación fiscal e-CF (0.9, sin emisión)
 

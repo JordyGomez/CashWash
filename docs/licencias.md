@@ -65,3 +65,7 @@ LosYordis cobra las suscripciones fuera del sistema (transferencia, efectivo o t
 **Aviso dentro del sistema.** Tarjeta compacta abajo a la derecha, sin sonido ni bloqueo, solo para quien administra el negocio. De 3 a 7 días antes se muestra una vez; a 1–2 días, el día del pago y si está vencido, como máximo una vez al día. Se oculta con la ×; el botón «Ver mi suscripción» abre Mi licencia. Al registrarse el pago cambia la fecha y los avisos anteriores desaparecen.
 
 **Recordatorios por correo.** Ver `docs/suscripciones-cobros.md`.
+
+## Eliminar una empresa (0.10)
+
+En `/superadmin` → Empresas → «Eliminar empresa …». Pide motivo y escribir el nombre exacto; después, una confirmación final. La empresa no se borra: se guarda una copia completa e inmutable de todos sus datos con huella SHA-256, se desactivan sus cuentas, se cierran sesiones e invitaciones, la licencia queda cancelada y la empresa congelada. La eliminación queda en la auditoría de la empresa y en la de plataforma. Las empresas eliminadas se ven con el filtro «Eliminadas (archivo)», donde se consulta el registro y se descarga la copia en JSON. No hay forma de reactivarlas: si el cliente vuelve, se crea una empresa nueva (su correo queda libre).

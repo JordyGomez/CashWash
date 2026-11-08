@@ -326,7 +326,7 @@ export function CreateCompanyPanel({ onClose, onCreated }: { onClose: () => void
 }
 
 type Overview = {
-  tenant: { name: string; legal_name: string | null; rnc: string | null; contact_phone: string | null; registration_source: string; created_at: string };
+  tenant: { deleted_at: string | null; name: string; legal_name: string | null; rnc: string | null; contact_phone: string | null; registration_source: string; created_at: string };
   license: PanelLicense & { next_payment_at: string | null; payment_reminders: boolean };
   owners: { id: string; display_name: string; email: string; active: boolean }[];
   people: { active: number; total: number };
@@ -352,6 +352,7 @@ export function CompanyDetail({ company, onClose, onChanged }: { company: PanelC
       <Notice>{overview.error || action.error}</Notice>
       {!o ? <Loading /> : (
         <div className="company-detail">
+          {o.tenant.deleted_at && <DeletionRecord tenantId={company.id} />}
           <dl className="detail-list">
             <div><dt>Origen</dt><dd>{sources[o.tenant.registration_source]}</dd></div>
             <div><dt>Alta</dt><dd>{formatDate(o.tenant.created_at)}</dd></div>
@@ -366,7 +367,7 @@ export function CompanyDetail({ company, onClose, onChanged }: { company: PanelC
           <ul className="plain-list">
             {o.owners.map((owner) => <li key={owner.id}>{owner.display_name} · {owner.email} · {owner.active ? 'Acceso activo' : 'Acceso sin activar'}</li>)}
           </ul>
-          {o.owners.some((owner) => !owner.active) && (
+          {!o.tenant.deleted_at && o.owners.some((owner) => !owner.active) && (
             <div className="stack">
               <Field label="Motivo para generar un código nuevo"><textarea value={reason} onChange={(e) => setReason(e.target.value)} minLength={10} maxLength={500} /></Field>
               <ConfirmButton label="Generar nuevo código de acceso" confirm="El código anterior dejará de funcionar. ¿Generar uno nuevo?" disabled={action.busy || reason.trim().length < 10}
@@ -602,6 +603,7 @@ const auditNames: Record<string, string> = {
   'tenant.self_registered': 'Empresa autorregistrada', 'tenant.created_for_client': 'Empresa creada para cliente',
   'tenant.registration_rejected': 'Registro rechazado', 'owner_access.reissued': 'Nuevo código de acceso',
   'reminders.settings_updated': 'Recordatorios configurados', 'jobs.maintenance_run': 'Revisión manual ejecutada',
+  'tenant.deleted': 'Empresa eliminada (datos archivados)',
   'beneficiary.updated': 'Beneficiario actualizado', 'allocation.transferred': 'Transferencia anotada', 'allocation.reconciled': 'Reparto conciliado',
 };
 export function PlatformAuditPanel() {
@@ -629,5 +631,75 @@ export function PlatformAuditPanel() {
         <button type="button" className="button small secondary" disabled={!page.data?.hasMore} onClick={() => setCursor(page.data!.nextCursor)}>Más antiguos</button>
       </div>
     </section>
+  );
+}
+
+type Deletion = {
+  id: string; tenant_name: string; deleted_by_name: string; deleted_at: string; reason: string;
+  row_counts: Record<string, number>; snapshot_sha256: string;
+};
+/** Registro permanente de una empresa eliminada y descarga de la copia completa de sus datos. */
+export function DeletionRecord({ tenantId }: { tenantId: string }) {
+  const record = useResource<Deletion>('/platform/tenants/' + tenantId + '/deletion');
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    setError('');
+    try {
+      const full = await api<Deletion & { snapshot: unknown }>('/platform/tenants/' + tenantId + '/deletion?include=snapshot');
+      const blob = new Blob([JSON.stringify(full, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'cashwash-archivo-' + full.tenant_name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-' + full.deleted_at.slice(0, 10) + '.json';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!record.data) return <Notice>{record.error}</Notice>;
+  const r = record.data;
+  const total = Object.values(r.row_counts).reduce((sum, n) => sum + n, 0);
+  return (
+    <div className="deletion-record" role="note" aria-label="Registro de eliminación">
+      <strong>Empresa eliminada el {formatDate(r.deleted_at, true)}</strong>
+      <span>Por {r.deleted_by_name}. Motivo: {r.reason}</span>
+      <span>{total} registros archivados de forma permanente. Huella SHA-256: <code>{r.snapshot_sha256.slice(0, 16)}…</code></span>
+      <Notice>{error}</Notice>
+      <button type="button" className="button small secondary" disabled={busy} onClick={() => void download()}>
+        {busy ? 'Preparando…' : 'Descargar copia de los datos'}
+      </button>
+    </div>
+  );
+}
+
+export function DeletePanel({ company, onClose, onDone }: { company: PanelCompany; onClose: () => void; onDone: Done }) {
+  const action = useAction(), [reason, setReason] = useState(''), [confirmName, setConfirmName] = useState('');
+  const ready = reason.trim().length >= 10 && confirmName.trim() === company.name.trim();
+  return (
+    <PanelShell title={'Eliminar ' + company.name} onClose={onClose}>
+      <Notice>{action.error}</Notice>
+      <div className="deletion-warning">
+        <p><strong>Qué ocurre al eliminar:</strong></p>
+        <ul>
+          <li>Se guarda una copia completa e inmutable de todos los datos de la empresa (órdenes, clientes, caja, pagos, equipo y auditoría).</li>
+          <li>Se desactivan sus cuentas, se cierran sus sesiones y su licencia queda cancelada.</li>
+          <li>La empresa queda congelada: nadie puede modificarla ni reactivarla después.</li>
+          <li>La eliminación queda registrada con tu nombre, la fecha y el motivo.</li>
+        </ul>
+        <p className="help">Ningún dato se borra de la base de datos. El correo del propietario queda libre para un alta nueva.</p>
+      </div>
+      <Field label="Motivo de la eliminación"><textarea value={reason} onChange={(e) => setReason(e.target.value)} minLength={10} maxLength={500} /></Field>
+      <Field label={'Escribe «' + company.name + '» para confirmar'}>
+        <input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" maxLength={120} />
+      </Field>
+      <ConfirmButton danger label="Eliminar empresa" confirm="Esta acción no se puede deshacer. ¿Eliminar definitivamente?" disabled={action.busy || !ready}
+        onConfirm={async () => {
+          const result = await action.run(() => api<{ rowCounts: Record<string, number> }>('/platform/tenants/' + company.id + '/delete', { method: 'POST', body: { confirmName, reason } }));
+          if (result) onDone(company.name + ' fue eliminada. Sus datos quedaron archivados y la eliminación registrada.');
+        }} />
+    </PanelShell>
   );
 }

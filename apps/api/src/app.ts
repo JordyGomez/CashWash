@@ -17,6 +17,7 @@ import { registerRevenue } from './revenue.js';
 import { registerSubscription, subscriptionSummary } from './subscription.js';
 import { registerFiscal } from './fiscal.js';
 import { registerTerminals } from './terminals.js';
+import { registerTenantDeletion } from './tenant-deletion.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
@@ -97,6 +98,8 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     if (error instanceof ZodError) return reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Revisa los datos enviados', fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     if (error instanceof HttpError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
     const fault = error as { code?: string; statusCode?: number };
+    // La base congela las empresas eliminadas (migración 009).
+    if (fault.code === 'CW409') return reply.code(409).send({ error: 'TENANT_DELETED', message: 'La empresa fue eliminada; sus datos se conservan solo para consulta' });
     if (fault.code === '23505') return reply.code(409).send({ error: 'CONFLICT', message: 'El registro ya existe' });
     if (fault.code === '23503') return reply.code(400).send({ error: 'INVALID_REFERENCE', message: 'Referencia no disponible' });
     if (fault.statusCode && fault.statusCode < 500) return reply.code(fault.statusCode).send({ error: 'REQUEST_REJECTED', message: 'Solicitud no válida' });
@@ -287,6 +290,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   registerSubscription(app, tenantAction);
   registerFiscal(app, tenantAction);
   registerTerminals(app, tenantAction, audit);
+  registerTenantDeletion(app, db, currentUser, audit);
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

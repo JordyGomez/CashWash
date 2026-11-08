@@ -63,3 +63,7 @@ Cambios de seguridad incluidos:
 Riesgo aceptado por decisión de los propietarios (reconfirmada el 2026-11-08): el login de superadmin sigue **sin segundo factor**. Desde 0.9 esas cuentas también crean empresas, otorgan pruebas y anotan transferencias, así que el impacto de una contraseña filtrada es mayor. Controles compensatorios: contraseñas largas, límite de intentos por cuenta, auditoría de plataforma append-only y sesiones de 8 horas. Recomendación: reactivar TOTP (los secretos siguen cifrados en la base) antes de abrir el autorregistro al público.
 
 Pendiente: verificación de propiedad del correo en el autorregistro (requiere el proveedor de correo), CAPTCHA o similar si aparecen registros automatizados y límites distribuidos entre procesos.
+
+## Eliminación de empresas (0.10)
+
+Solo superadmin, con motivo, nombre exacto y confirmación en dos pasos. Ningún borrado físico: un trigger rechaza `DELETE` en `tenants` y el runtime perdió ese permiso. Una empresa eliminada queda congelada por triggers (empresa y licencia) y no puede recibir un código de acceso nuevo ni activar uno pendiente. El archivo de datos es append-only, excluye contraseñas, secretos TOTP y hashes de invitaciones, y su huella SHA-256 se calcula en la base.

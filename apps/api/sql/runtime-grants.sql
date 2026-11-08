@@ -42,3 +42,8 @@ GRANT SELECT, INSERT, UPDATE ON fiscal_profiles, fiscal_sequences, fiscal_docume
 REVOKE DELETE, TRUNCATE ON fiscal_profiles, fiscal_sequences, fiscal_documents FROM cashwash_runtime;
 GRANT SELECT, INSERT, UPDATE ON payment_terminals, terminal_payment_intents TO cashwash_runtime;
 REVOKE DELETE, TRUNCATE ON payment_terminals, terminal_payment_intents FROM cashwash_runtime;
+
+-- 0.10 (migración 009): las empresas no se borran; su archivo de eliminación es inmutable.
+REVOKE DELETE, TRUNCATE ON tenants FROM cashwash_runtime;
+GRANT SELECT, INSERT ON tenant_deletions TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON tenant_deletions FROM cashwash_runtime;

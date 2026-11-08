@@ -8,7 +8,7 @@ import {
 import { LicenseHistory } from './license-history';
 import { PaymentForm, PaymentList } from './subscription-payments';
 import {
-  CompanyDetail, CreateCompanyPanel, MetricsPanel, PlatformAuditPanel, RejectPanel, RemindersPanel, RevenuePanel, TrialPanel,
+  CompanyDetail, CreateCompanyPanel, DeletePanel, MetricsPanel, PlatformAuditPanel, RejectPanel, RemindersPanel, RevenuePanel, TrialPanel,
 } from './platform-panels';
 import { Field, Loading, Notice } from './ui';
 
@@ -24,7 +24,7 @@ type Terms = CommercialLicense & {
   next_payment_at?: string | null;
   payment_reminders?: boolean;
 };
-type Company = { id: string; name: string; license: Terms };
+type Company = { id: string; name: string; license: Terms; deleted_at?: string | null };
 type Invite = {
   id: string;
   email: string;
@@ -169,19 +169,21 @@ export function PlatformAdmin() {
   const [trialFor, setTrialFor] = useState<Company | null>(null),
     [detailFor, setDetailFor] = useState<Company | null>(null),
     [rejectFor, setRejectFor] = useState<Company | null>(null),
+    [deleteFor, setDeleteFor] = useState<Company | null>(null),
     [creatingCompany, setCreatingCompany] = useState(false);
   const [paying, setPaying] = useState<Company | null>(null),
     [viewingPayments, setViewingPayments] = useState<Company | null>(null),
     [paymentsRevision, setPaymentsRevision] = useState(0),
-    [filter, setFilter] = useState<ExpiryFilter>('all');
+    [filter, setFilter] = useState<ExpiryFilter | 'deleted'>('all');
   // Un solo panel de trabajo abierto a la vez.
-  function openPanel(panel: 'license' | 'pay' | 'payments' | 'trial' | 'detail' | 'reject' | 'none', company?: Company) {
+  function openPanel(panel: 'license' | 'pay' | 'payments' | 'trial' | 'detail' | 'reject' | 'delete' | 'none', company?: Company) {
     setSelected(panel === 'license' ? (company ?? null) : null);
     setPaying(panel === 'pay' ? (company ?? null) : null);
     setViewingPayments(panel === 'payments' ? (company ?? null) : null);
     setTrialFor(panel === 'trial' ? (company ?? null) : null);
     setDetailFor(panel === 'detail' ? (company ?? null) : null);
     setRejectFor(panel === 'reject' ? (company ?? null) : null);
+    setDeleteFor(panel === 'delete' ? (company ?? null) : null);
     setCreatingCompany(false);
     setCreating(false);
     setIssued(null);
@@ -261,7 +263,9 @@ export function PlatformAdmin() {
       setBusy(false);
     }
   }
-  const visible = companies.data?.items.filter((company) => matchesExpiry(company.license, filter)) ?? [];
+  // Las empresas eliminadas solo aparecen con su filtro; sus datos siguen archivados.
+  const visible = companies.data?.items.filter((company) =>
+    filter === 'deleted' ? Boolean(company.deleted_at) : !company.deleted_at && matchesExpiry(company.license, filter)) ?? [];
   const finish = (message: string) => {
     openPanel('none');
     companies.refresh();
@@ -324,6 +328,7 @@ export function PlatformAdmin() {
           onStale={() => { setTrialFor(null); companies.refresh(); }} />
       )}
       {detailFor && <CompanyDetail key={detailFor.id} company={detailFor} onClose={() => setDetailFor(null)} onChanged={setSaved} />}
+      {deleteFor && <DeletePanel company={deleteFor} onClose={() => setDeleteFor(null)} onDone={finish} />}
       {rejectFor && (
         <RejectPanel company={rejectFor} onClose={() => setRejectFor(null)} onDone={finish}
           onStale={() => { setRejectFor(null); companies.refresh(); }} />
@@ -415,18 +420,30 @@ export function PlatformAdmin() {
       <h2>Empresas registradas</h2>
       {companies.loading && <Loading />}
       <Field label="Mostrar empresas" help="El filtro aplica a las empresas de esta página.">
-        <select value={filter} onChange={(event) => setFilter(event.target.value as ExpiryFilter)}>
+        <select value={filter} onChange={(event) => setFilter(event.target.value as ExpiryFilter | 'deleted')}>
           <option value="all">Todas</option>
           <option value="soon">Vencen en 30 días o menos</option>
           <option value="overdue">Vencidas o en gracia</option>
           <option value="pending">Pendientes de activación</option>
+          <option value="deleted">Eliminadas (archivo)</option>
         </select>
       </Field>
       {companies.data?.items.length === 0 && <p>No hay empresas en esta página.</p>}
       {companies.data && companies.data.items.length > 0 && visible.length === 0 && (
         <p>Ninguna empresa de esta página coincide con el filtro.</p>
       )}
-      {visible.map((company) => (
+      {visible.map((company) => company.deleted_at ? (
+        <section className="surface company-deleted" key={company.id}>
+          <h3>{company.name}</h3>
+          <p>Eliminada el {new Date(company.deleted_at).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })} · datos archivados de forma permanente</p>
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('detail', company)}>
+            Ver registro de eliminación de {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => setAuditing(company)}>
+            Ver historial de {company.name}
+          </button>
+        </section>
+      ) : (
         <section className="surface" key={company.id}>
           <h3>{company.name}</h3>
           <p>
@@ -472,6 +489,9 @@ export function PlatformAdmin() {
               Rechazar registro de {company.name}
             </button>
           )}
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('delete', company)}>
+            Eliminar empresa {company.name}
+          </button>
         </section>
       ))}
       <button

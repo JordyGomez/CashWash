@@ -139,6 +139,8 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
     const user = await admin(request), tenantId = z.uuid().parse((request.params as { id: string }).id);
     const body = z.object({ reason }).strict().parse(request.body);
     const result = await db.tx(async (sql) => {
+      if ((await sql.query('SELECT 1 FROM tenants WHERE deleted_at IS NOT NULL')).length)
+        throw new HttpError(409, 'TENANT_DELETED', 'La empresa fue eliminada; sus datos se conservan solo para consulta');
       const owner = requireValue((await sql.query<{ id: string; email: string; active: boolean }>(
         "SELECT u.id,u.email,u.active FROM auth_users u JOIN roles r ON r.id=u.role_id WHERE u.tenant_id=$1 AND r.name='OWNER' ORDER BY u.id LIMIT 1 FOR UPDATE OF u",
         [tenantId],
@@ -177,7 +179,8 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
       const owner = (await sql.query<{ id: string }>(
         'SELECT id FROM auth_users WHERE id=$1 AND tenant_id=$2 AND email=$3 AND NOT active FOR UPDATE', [invite.user_id, tenantId, body.email],
       ))[0];
-      if (!issuer || !owner) throw new HttpError(403, 'INVITATION_REQUIRED', 'Se requiere una invitación vigente de LosYordis para este correo');
+      const archived = (await sql.query('SELECT 1 FROM tenants WHERE deleted_at IS NOT NULL')).length > 0;
+      if (!issuer || !owner || archived) throw new HttpError(403, 'INVITATION_REQUIRED', 'Se requiere una invitación vigente de LosYordis para este correo');
       await sql.query('UPDATE auth_users SET password_hash=$1,active=true,must_change_password=false WHERE id=$2', [passwordHash, owner.id]);
       await sql.query('UPDATE access_invitations SET consumed_at=now() WHERE id=$1', [invite.id]);
       await audit(sql, { id: owner.id, tenant_id: tenantId }, 'owner.access_activated', owner.id, { invitationId: invite.id });
@@ -215,7 +218,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
     const tenantId = z.uuid().parse((request.params as { id: string }).id);
     const result = await db.tx(async (sql) => {
       const tenant = requireValue((await sql.query(
-        'SELECT id,name,legal_name,rnc,contact_phone,registration_source,currency,timezone,created_at FROM tenants',
+        'SELECT id,name,legal_name,rnc,contact_phone,registration_source,currency,timezone,created_at,deleted_at FROM tenants',
       ))[0]);
       const license = (await sql.query('SELECT * FROM licenses'))[0];
       const owners = await sql.query(

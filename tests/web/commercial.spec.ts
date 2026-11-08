@@ -95,6 +95,27 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await client.getByRole('button', { name: 'Activar mi acceso', exact: true }).click();
   await expect(client.getByText(/pendiente de activación por LosYordis/)).toBeVisible();
 
+  // Eliminar la empresa asistida: datos archivados, registro visible y acceso revocado.
+  await page.getByRole('button', { name: 'Eliminar empresa ' + clientName, exact: true }).click();
+  const remove = page.getByRole('region', { name: 'Eliminar ' + clientName, exact: true });
+  await remove.getByLabel('Motivo de la eliminación', { exact: true }).fill('El cliente pidió cerrar la cuenta por escrito');
+  await remove.getByLabel('Escribe «' + clientName + '» para confirmar', { exact: true }).fill(clientName);
+  await remove.getByRole('button', { name: 'Eliminar empresa', exact: true }).click();
+  await remove.getByRole('button', { name: 'Sí, continuar', exact: true }).click();
+  await expect(page.getByText(clientName + ' fue eliminada. Sus datos quedaron archivados y la eliminación registrada.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Eliminar empresa ' + clientName, exact: true })).toHaveCount(0);
+  await page.getByLabel('Mostrar empresas', { exact: true }).selectOption('deleted');
+  await page.getByRole('button', { name: 'Ver registro de eliminación de ' + clientName, exact: true }).click();
+  const record = page.getByRole('note', { name: 'Registro de eliminación' });
+  await expect(record.getByText(/Empresa eliminada el/)).toBeVisible();
+  await expect(record.getByText(/El cliente pidió cerrar la cuenta por escrito/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await record.getByRole('button', { name: 'Descargar copia de los datos', exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^cashwash-archivo-.*\.json$/);
+  await page.getByLabel('Mostrar empresas', { exact: true }).selectOption('all');
+  await client.reload();
+  await expect(client.getByRole('button', { name: 'Entrar a mi car wash' })).toBeVisible();
+
   // Pestañas del superadmin: resumen, recordatorios e ingresos.
   await page.getByRole('button', { name: 'Resumen', exact: true }).click();
   await expect(page.getByText('Pendientes de aprobación', { exact: true })).toBeVisible();

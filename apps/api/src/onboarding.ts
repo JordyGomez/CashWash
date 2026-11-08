@@ -277,8 +277,8 @@ export function registerOnboarding(
     for (const { tenant_id } of ids.slice(0, query.limit)) {
       const item = await db.tx(async (sql) => {
         const tenant = (
-          await sql.query<{ id: string; name: string; created_at: string }>(
-            'SELECT id,name,created_at FROM tenants',
+          await sql.query<{ id: string; name: string; created_at: string; deleted_at: string | null }>(
+            'SELECT id,name,created_at,deleted_at FROM tenants',
           )
         )[0];
         const license = (await sql.query('SELECT * FROM licenses'))[0];

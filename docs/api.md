@@ -156,3 +156,11 @@ Superadmin (todas no-store y auditadas):
 - `GET /v1/platform/beneficiaries`, `PATCH /v1/platform/beneficiaries/:id {version, bankName, accountHolder, accountLast4, reason}`; `GET /v1/platform/allocations?status&cursor`; `POST /v1/platform/allocations/:id/transfer {version, reference, transferredAt}`; `POST /v1/platform/allocations/:id/reconcile {version}`.
 
 Interna: `POST /v1/internal/jobs/maintenance` con cabecera `x-cashwash-cron` igual a `CRON_SECRET` (404 en cualquier otro caso). La web la llama desde `GET /api/cron/maintenance` con `Authorization: Bearer CRON_SECRET`.
+
+## 0.10 — Eliminación de empresas con archivo permanente
+
+Superadmin, no-store y auditadas:
+- `POST /v1/platform/tenants/:id/delete` `{confirmName, reason}`: `confirmName` debe ser el nombre exacto de la empresa (400 `CONFIRMATION_MISMATCH`). Responde `{deletionId, tenantId, tenantName, snapshotSha256, rowCounts, accountsDeactivated}`. Una segunda llamada responde 409 `TENANT_DELETED`.
+- `GET /v1/platform/tenants/:id/deletion[?include=snapshot]`: registro de la eliminación; con `include=snapshot` incluye la copia completa.
+- `GET /v1/platform/deletions`: últimas 100 eliminaciones, sin copias.
+- `GET /v1/platform/tenants` y `/overview` incluyen `deleted_at`. Cualquier cambio de licencia, prueba, pago o código de acceso sobre una empresa eliminada responde 409 `TENANT_DELETED`.

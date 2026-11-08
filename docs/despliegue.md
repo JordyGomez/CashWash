@@ -81,4 +81,8 @@ La API se niega a arrancar si el esquema no coincide con su versión, así que e
 
 Alternativa sin terminal: ejecutar una sola vez `apps/api/sql/actualizar-produccion-0.9.sql` en el SQL Editor del proveedor (Neon) con el rol propietario de las tablas. Contiene 007, 008 y `runtime-grants.sql` en una única transacción y se niega a ejecutarse si la base no está exactamente en el esquema 6. Se genera con `node scripts/build-upgrade-sql.mjs`.
 
+## Actualizar a 0.10 (migración 009)
+
+La versión 0.10 exige el esquema 9: aplicar `apps/api/sql/actualizar-produccion-0.10.sql` (solo funciona desde el esquema 8; generado con `node scripts/build-upgrade-sql.mjs 8 9 apps/api/sql/actualizar-produccion-0.10.sql`) o `npm run db:migrate` + `runtime-grants.sql`, y **en el mismo momento** promover el build 0.10. El build 0.9 no arranca con el esquema 9 y el 0.10 no arranca con el 8: entre los dos pasos hay un corte de segundos. La migración añade dos columnas a `tenants`, la tabla `tenant_deletions` y triggers; no modifica datos.
+
 No se desplegó a producción desde esta sesión. El 2026-11-08 se promovió la vista previa del PR #2 a producción antes de migrar: la API se negó a arrancar (protección de esquema) y la web mostró «No podemos conectar con el servicio». Se corrige aplicando la actualización anterior o volviendo al despliegue de `main`.

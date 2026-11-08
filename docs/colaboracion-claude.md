@@ -42,6 +42,13 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 
 ## Sesiones
 
+### 2026-11-08 — Claude de Yordi Gómez — eliminación de empresas (0.10, migración 009)
+
+- Pedido de Yordi Gómez: poder eliminar empresas conservando todos sus datos para siempre y registrando la eliminación.
+- Hecho: `apps/api/migrations/009_tenant_deletion.sql` (columnas `deleted_at/deleted_by`, tabla inmutable `tenant_deletions`, triggers que impiden borrar empresas y modificar las eliminadas), `apps/api/src/tenant-deletion.ts`, panel «Eliminar empresa» con confirmación por nombre, filtro «Eliminadas (archivo)», registro y descarga de la copia. Bloqueados los códigos de acceso para empresas eliminadas.
+- Pruebas: `tests/tenant-deletion.test.ts`, paso nuevo en `tests/web/commercial.spec.ts`; `npm run check` 121/121, `test:postgres` 121/121, Playwright 7/7, `test:vercel`.
+- Producción sigue en 0.9/esquema 8 hasta aplicar `apps/api/sql/actualizar-produccion-0.10.sql` y promover el build 0.10 a la vez (ver `docs/despliegue.md`).
+
 ### 2026-11-08 07:16 UTC — Claude de Yordi Gómez — producción migrada al esquema 8
 
 - Yordi Gómez promovió a producción la vista previa del PR JordyGomez/CashWash#2 antes de migrar; la API se negó a arrancar (protección de esquema) y la web mostró «No podemos conectar con el servicio».

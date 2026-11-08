@@ -19,13 +19,15 @@ export function registerPlatformMetrics(app: FastifyInstance, db: Database, curr
     const ids = await db.tx((sql) => tenantIds(sql));
     const byStatus: Record<string, number> = {};
     const mrr: Record<string, number> = {};
-    let pending = 0, trials = 0, dueIn7 = 0, dueIn30 = 0, overdue = 0, selfService = 0, platformCreated = 0;
+    let deleted = 0, pending = 0, trials = 0, dueIn7 = 0, dueIn30 = 0, overdue = 0, selfService = 0, platformCreated = 0;
     const payments30: Record<string, number> = {};
     for (const id of ids) {
       await db.tx(async (sql) => {
         const license = (await sql.query<Row>('SELECT * FROM licenses'))[0];
-        const tenant = (await sql.query<{ registration_source: string }>('SELECT registration_source FROM tenants'))[0];
+        const tenant = (await sql.query<{ registration_source: string; deleted_at: string | null }>('SELECT registration_source,deleted_at FROM tenants'))[0];
         if (!license || !tenant) return;
+        // Las empresas eliminadas solo cuentan aquí; no entran en cobros ni ingresos.
+        if (tenant.deleted_at) { deleted++; return; }
         if (tenant.registration_source === 'SELF_SERVICE') selfService++;
         if (tenant.registration_source === 'PLATFORM') platformCreated++;
         const key = license.approved_at ? license.status : 'PENDING_APPROVAL';
@@ -56,7 +58,7 @@ export function registerPlatformMetrics(app: FastifyInstance, db: Database, curr
     }));
     return reply.header('Cache-Control', 'no-store').send({
       observedAt: new Date(now).toISOString(),
-      tenants: { total: ids.length, byStatus, pendingApproval: pending, activeTrials: trials, selfService, platformCreated },
+      tenants: { total: ids.length - deleted, deleted, byStatus, pendingApproval: pending, activeTrials: trials, selfService, platformCreated },
       collections: { dueIn7Days: dueIn7, dueIn30Days: dueIn30, overdue, monthlyRecurringMinor: mrr, paymentsLast30DaysMinor: payments30 },
       ...platform,
       integrations: {
