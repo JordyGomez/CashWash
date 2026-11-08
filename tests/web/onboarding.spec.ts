@@ -103,6 +103,28 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     const contract = await (await owner.request.get('/api/backend/tenant')).json();
     expect(contract.license.price_minor).toBe(129900);
     await page.reload();
+    // Cobro manual: se registra un pago recibido fuera del sistema y la licencia se renueva.
+    await page.getByRole('button', { name: 'Registrar pago de ' + name, exact: true }).click();
+    const payment = page.getByRole('region', { name: 'Registrar pago de ' + name, exact: true });
+    await expect(payment.getByLabel('Importe recibido', { exact: true })).toHaveValue('1299.00');
+    await payment.getByLabel('Medio de pago', { exact: true }).selectOption('TRANSFER');
+    await payment.getByLabel('Referencia (opcional)', { exact: true }).fill('TRF-E2E-001');
+    await payment.getByLabel('Meses pagados', { exact: true }).fill('2');
+    await payment.getByRole('button', { name: 'Revisar pago', exact: true }).click();
+    await expect(payment.getByRole('heading', { name: 'Revisa el pago', exact: true })).toBeVisible();
+    await expect(payment.getByText('TRF-E2E-001', { exact: true })).toBeVisible();
+    await payment.getByRole('button', { name: 'Confirmar pago y renovar', exact: true }).click();
+    await expect(page.getByText(/registrado\. .* queda activa hasta /)).toBeVisible();
+    // Esperar a que el listado se refresque evita abrir la licencia con una versión vieja.
+    await expect(page.getByText(/Vence en (5\d|6\d) días/)).toBeVisible();
+    const renewed = await (await owner.request.get('/api/backend/session/context')).json();
+    expect(renewed.license.status).toBe('ACTIVE');
+    expect(new Date(renewed.license.expiresAt).getTime()).toBeGreaterThan(Date.now() + 55 * 86400000);
+    await page.getByRole('button', { name: 'Ver pagos de ' + name, exact: true }).click();
+    const payments = page.getByRole('region', { name: 'Pagos de ' + name, exact: true });
+    await expect(payments.getByText('Transferencia bancaria', { exact: false })).toBeVisible();
+    await expect(payments.getByText('TRF-E2E-001', { exact: true })).toBeVisible();
+    await payments.getByRole('button', { name: 'Cerrar pagos', exact: true }).click();
     await page.getByRole('button', { name: 'Gestionar licencia de ' + name, exact: true }).click();
     await page.getByLabel('Estado de licencia', { exact: true }).selectOption('SUSPENDED');
     await page
@@ -117,8 +139,12 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     await expect(history.getByRole('heading', { name: 'Condiciones actualizadas', exact: true })).toBeVisible();
     await expect(history.getByText('Suspensión autorizada para verificar control de licencia', { exact: true })).toBeVisible();
     await expect(history.getByRole('heading', { name: 'Licencia aprobada', exact: true })).toBeVisible();
-    await history.getByText('Ver condiciones anteriores', { exact: true }).click();
-    await expect(history.getByRole('group').getByText('Activa', { exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: 'Pago registrado y licencia renovada', exact: true })).toBeVisible();
+    const suspension = history.locator('article', {
+      hasText: 'Suspensión autorizada para verificar control de licencia',
+    });
+    await suspension.getByText('Ver condiciones anteriores', { exact: true }).click();
+    await expect(suspension.getByRole('group').getByText('Activa', { exact: true })).toBeVisible();
     const blocked = await owner.request.post('/api/backend/customers', {
       headers: { origin: 'http://127.0.0.1:3100' },
       data: { name: 'No debe crearse' },

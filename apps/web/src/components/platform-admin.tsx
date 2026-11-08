@@ -1,8 +1,12 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, useResource } from '../lib/client';
-import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import {
+  billingCycles, expiryStatus, licensePrice, licenseStates, matchesExpiry, reminderText,
+  type CommercialLicense, type ExpiryFilter,
+} from '../lib/licenses';
 import { LicenseHistory } from './license-history';
+import { PaymentForm, PaymentList } from './subscription-payments';
 import { Field, Loading, Notice } from './ui';
 
 type Terms = CommercialLicense & {
@@ -145,6 +149,26 @@ export function PlatformAdmin() {
     [creating, setCreating] = useState(false);
   const [auditing, setAuditing] = useState<Company | null>(null),
     [auditRevision, setAuditRevision] = useState(0);
+  const [paying, setPaying] = useState<Company | null>(null),
+    [viewingPayments, setViewingPayments] = useState<Company | null>(null),
+    [paymentsRevision, setPaymentsRevision] = useState(0),
+    [filter, setFilter] = useState<ExpiryFilter>('all');
+  // Un solo panel de trabajo abierto a la vez.
+  function openPanel(panel: 'license' | 'pay' | 'payments' | 'none', company?: Company) {
+    setSelected(panel === 'license' ? (company ?? null) : null);
+    setPaying(panel === 'pay' ? (company ?? null) : null);
+    setViewingPayments(panel === 'payments' ? (company ?? null) : null);
+    setCreating(false);
+    setIssued(null);
+  }
+  async function copyReminder(company: Company) {
+    try {
+      await navigator.clipboard.writeText(reminderText(company.name, company.license));
+      setSaved('Recordatorio de ' + company.name + ' copiado. Envíalo por el canal que uses con el cliente.');
+    } catch {
+      setError('No se pudo copiar el recordatorio. Inténtalo de nuevo.');
+    }
+  }
   const [issued, setIssued] = useState<{ email: string; invitationCode: string } | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -208,6 +232,7 @@ export function PlatformAdmin() {
       setBusy(false);
     }
   }
+  const visible = companies.data?.items.filter((company) => matchesExpiry(company.license, filter)) ?? [];
   return (
     <section className="surface platform-admin">
       <p className="eyebrow">LOSYORDIS · SUPERADMIN</p>
@@ -215,6 +240,8 @@ export function PlatformAdmin() {
       <p className="muted">
         Los accesos se conceden por invitación con licencia. Las pruebas requieren autorización
         expresa. Activar una licencia registra tu aprobación; no confirma un cobro bancario.
+        Los cobros se registran a mano: recibes el pago fuera del sistema y lo anotas aquí para
+        renovar la licencia.
       </p>
       <Notice>{error || companies.error || invites.error}</Notice>
       <Notice kind="success">{saved}</Notice>
@@ -222,9 +249,8 @@ export function PlatformAdmin() {
         className="button primary"
         disabled={busy}
         onClick={() => {
-          setSelected(null);
+          openPanel('none');
           setCreating(true);
-          setIssued(null);
         }}
       >
         Invitar empresa con licencia
@@ -288,10 +314,46 @@ export function PlatformAdmin() {
         </section>
       )}
       {auditing && <LicenseHistory key={auditing.id + ':' + auditRevision} company={auditing} onClose={() => setAuditing(null)} />}
+      {paying && (
+        <PaymentForm
+          key={paying.id + ':' + paying.license.version}
+          company={paying}
+          onClose={() => setPaying(null)}
+          onStale={() => {
+            setPaying(null);
+            companies.refresh();
+          }}
+          onRecorded={(message) => {
+            setPaying(null);
+            companies.refresh();
+            setAuditRevision((value) => value + 1);
+            setPaymentsRevision((value) => value + 1);
+            setSaved(message);
+          }}
+        />
+      )}
+      {viewingPayments && (
+        <PaymentList
+          key={viewingPayments.id + ':' + paymentsRevision}
+          company={viewingPayments}
+          onClose={() => setViewingPayments(null)}
+        />
+      )}
       <h2>Empresas registradas</h2>
       {companies.loading && <Loading />}
+      <Field label="Mostrar empresas" help="El filtro aplica a las empresas de esta página.">
+        <select value={filter} onChange={(event) => setFilter(event.target.value as ExpiryFilter)}>
+          <option value="all">Todas</option>
+          <option value="soon">Vencen en 30 días o menos</option>
+          <option value="overdue">Vencidas o en gracia</option>
+          <option value="pending">Pendientes de activación</option>
+        </select>
+      </Field>
       {companies.data?.items.length === 0 && <p>No hay empresas en esta página.</p>}
-      {companies.data?.items.map((company) => (
+      {companies.data && companies.data.items.length > 0 && visible.length === 0 && (
+        <p>Ninguna empresa de esta página coincide con el filtro.</p>
+      )}
+      {visible.map((company) => (
         <section className="surface" key={company.id}>
           <h3>{company.name}</h3>
           <p>
@@ -302,18 +364,24 @@ export function PlatformAdmin() {
             {new Date(company.license.expires_at).toLocaleString('es-DO', {
               timeZone: 'America/Santo_Domingo',
             })}
+            {company.license.approved_at && <> · {expiryStatus(company.license).text}</>}
           </p>
           <p>{company.license.plan_name} · {billingCycles[company.license.billing_cycle]} · {licensePrice(company.license)}</p>
           <button
             className="button secondary"
             disabled={busy}
-            onClick={() => {
-              setSelected(company);
-              setCreating(false);
-              setIssued(null);
-            }}
+            onClick={() => openPanel('license', company)}
           >
             Gestionar licencia de {company.name}
+          </button>
+          <button className="button primary" disabled={busy} onClick={() => openPanel('pay', company)}>
+            Registrar pago de {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('payments', company)}>
+            Ver pagos de {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => void copyReminder(company)}>
+            Copiar recordatorio de {company.name}
           </button>
           <button className="button secondary" disabled={busy} onClick={() => setAuditing(company)}>
             Ver historial de {company.name}

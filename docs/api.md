@@ -124,3 +124,13 @@ Las invitaciones de fundador se emiten por una herramienta privada del operador;
 `PATCH /v1/platform/tenants/:id/license` exige `version` positiva además de estado, expiresAt, límites, modules y reason. graceUntil es nullable. commercial es opcional: omitirlo conserva el contrato. La versión se obtiene del listado administrativo; se incrementa tras guardar. Un conflicto responde 409 STALE_VERSION y requiere volver a consultar. La aprobación y la auditoría de before/after se guardan en la misma transacción.
 
 `GET /v1/platform/tenants/:id/license/history?limit=20&cursor=uuid` es exclusivo de superadmin. Devuelve `{items,hasMore,nextCursor}` con id, action, actor_id, actor_name, created_at y details de aprobación/cambio. Máximo 50 por página, orden descendente por fecha e ID; un cursor ajeno a esa empresa se rechaza. No concede acceso a órdenes, pagos ni identidad de otros negocios.
+
+## Cobro manual de suscripciones
+
+Rutas exclusivas de superadmin, bajo el contexto explícito de la empresa. Todas son no-store.
+
+- `POST /v1/platform/tenants/:id/license/payments/preview`: `{version, periods?, periodEnd?}`. No escribe. Devuelve `{previousExpiresAt, periodStart, periodEnd, periods, statusAfter}`. Licencias MONTHLY o ANNUAL usan `periods` (1 a 24, por defecto 1) y rechazan `periodEnd`; las CUSTOM exigen `periodEnd` y rechazan `periods`.
+- `POST /v1/platform/tenants/:id/license/payments`: exige la cabecera `Idempotency-Key` (UUID) y `{version, amountMinor, currency: DOP|USD, method: TRANSFER|CASH|EXTERNAL_CARD|OTHER, reference?, note?, periods?|periodEnd?}`. Importe en centavos, de 1 a 99999999999; referencia hasta 120 caracteres y nota hasta 500. Responde 201 con `{payment, license}` y `Idempotent-Replayed: false`; repetir la misma solicitud responde 200 con `Idempotent-Replayed: true` sin cambiar la licencia; reutilizar la clave con otros datos responde 409 IDEMPOTENCY_CONFLICT.
+- `GET /v1/platform/tenants/:id/license/payments?limit=20&cursor=uuid`: `{items,hasMore,nextCursor}` del más reciente al más antiguo, con `recorded_by_name`.
+
+Errores específicos: 409 STALE_VERSION si la versión de la licencia cambió, 409 LICENSE_CANCELLED, 400 PERIOD_END_REQUIRED, PERIOD_END_NOT_ALLOWED, PERIOD_END_INVALID (no posterior al inicio) y PERIOD_TOO_LONG (más de 10 años). Un pago registrado agrega un evento `license.updated` al historial con `details.payment`.

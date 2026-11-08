@@ -2,7 +2,7 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
-**Estado 0.8.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye áreas de lavado por sucursal con capacidad y ocupación reales; historial completo de órdenes con filtros por placa, fechas y estado; recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. El superadmin controla invitaciones y licencias con plan, período, precio acordado e historial. La emisión fiscal, las terminales integradas y el cobro de suscripciones siguen pendientes.
+**Estado 0.8.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye áreas de lavado por sucursal con capacidad y ocupación reales; historial completo de órdenes con filtros por placa, fechas y estado; recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. El superadmin controla invitaciones y licencias con plan, período, precio acordado e historial. La emisión fiscal, las terminales integradas y el cobro automático de suscripciones siguen pendientes; LosYordis registra los cobros de suscripción a mano.
 
 ## Desarrollo
 
@@ -34,6 +34,7 @@ El segundo comando requiere Docker: crea PostgreSQL 17 efímero, credenciales al
 - Ocho roles iniciales, roles personalizados y controles de empresa, sucursal y permisos.
 - Configuración empresarial con versión, aislamiento RLS, auditoría inmutable para el rol de ejecución.
 - Licencias con plan, período mensual/anual/personalizado, precio DOP/USD opcional, restricciones por vencimiento e historial administrativo; cambios concurrentes protegidos por versión.
+- Cobro manual de suscripciones: LosYordis registra pagos recibidos fuera del sistema, con revisión previa, idempotencia, auditoría y renovación calculada en el servidor; vencimientos filtrables y recordatorio para copiar.
 - Registro de módulos con dependencias y diferencias entre contratación, implementación y activación.
 - Superadmins fundadores con aprovisionamiento privado, TOTP obligatorio, secreto cifrado y cambio inicial de contraseña; panel `/superadmin` para empresas, licencias e invitaciones.
 - Clientes rápidos, vehículos con placa opcional y búsqueda por placa normalizada.
