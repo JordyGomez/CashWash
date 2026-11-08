@@ -79,4 +79,6 @@ La API se niega a arrancar si el esquema no coincide con su versión, así que e
    - `JOBS_INTERVAL_MINUTES` (solo servidor propio con `npm start`): ejecuta el mismo mantenimiento dentro del proceso.
 4. Después de publicar, `/api/health` debe indicar `version=0.9.0` y `schemaVersion=8`. En `/superadmin` → Recordatorios se ve si el proveedor y el cron están configurados; «Ejecutar revisión ahora» prueba el trabajo sin esperar al cron.
 
-No se desplegó a producción desde esta sesión.
+Alternativa sin terminal: ejecutar una sola vez `apps/api/sql/actualizar-produccion-0.9.sql` en el SQL Editor del proveedor (Neon) con el rol propietario de las tablas. Contiene 007, 008 y `runtime-grants.sql` en una única transacción y se niega a ejecutarse si la base no está exactamente en el esquema 6. Se genera con `node scripts/build-upgrade-sql.mjs`.
+
+No se desplegó a producción desde esta sesión. El 2026-11-08 se promovió la vista previa del PR #2 a producción antes de migrar: la API se negó a arrancar (protección de esquema) y la web mostró «No podemos conectar con el servicio». Se corrige aplicando la actualización anterior o volviendo al despliegue de `main`.
