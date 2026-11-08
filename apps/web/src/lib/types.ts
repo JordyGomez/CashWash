@@ -22,6 +22,8 @@ export type Session = {
   tenant: { id: string; name: string; primary_color: string; currency: string; timezone: string };
   permissions: Permission[];
   license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean };
+  /** Aviso discreto de pago o fin de prueba; solo llega a quien administra el negocio. */
+  subscriptionNotice?: SubscriptionNotice | null;
   modules: ModuleState[];
   observedAt: string;
 };
@@ -229,4 +231,19 @@ export type CashReport = {
     amount_minor: number;
     entries: number;
   }[];
+};
+
+export type SubscriptionNotice = {
+  kind: 'payment' | 'trial';
+  stage: 'none' | 'upcoming' | 'soon' | 'due' | 'overdue';
+  dueAt: string;
+  days: number;
+};
+export type Subscription = {
+  approved: boolean; status: string; planName: string; billingCycle: string;
+  priceMinor: number | null; currency: string; expiresAt: string; graceUntil: string | null;
+  trial: boolean; nextPaymentAt: string | null; nextPaymentSource: 'SCHEDULED' | 'EXPIRY' | null;
+  daysUntilPayment: number | null; autoRenew: boolean; remindersEnabled: boolean;
+  notice: SubscriptionNotice | null;
+  payments: { recorded_at: string; amount_minor: number; currency: string; method: string; periods: number; period_start: string; period_end: string }[];
 };

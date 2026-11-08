@@ -7,6 +7,9 @@ import {
 } from '../lib/licenses';
 import { LicenseHistory } from './license-history';
 import { PaymentForm, PaymentList } from './subscription-payments';
+import {
+  CompanyDetail, CreateCompanyPanel, MetricsPanel, PlatformAuditPanel, RejectPanel, RemindersPanel, RevenuePanel, TrialPanel,
+} from './platform-panels';
 import { Field, Loading, Notice } from './ui';
 
 type Terms = CommercialLicense & {
@@ -18,6 +21,8 @@ type Terms = CommercialLicense & {
   max_employees: number;
   entitled_modules: string[];
   approved_at: string | null;
+  next_payment_at?: string | null;
+  payment_reminders?: boolean;
 };
 type Company = { id: string; name: string; license: Terms };
 type Invite = {
@@ -72,6 +77,17 @@ function LicenseFields({ license, invite = false }: { license?: Terms; invite?: 
           required
         />
       </Field>
+      {!invite && (
+        <Field label="Próxima fecha de pago (opcional)" help="Vacía: el pago corresponde al vencimiento de la licencia.">
+          <input name="nextPaymentAt" type="datetime-local" defaultValue={dateInput(license?.next_payment_at)} />
+        </Field>
+      )}
+      {!invite && (
+        <label className="check-row">
+          <input name="paymentReminders" type="checkbox" defaultChecked={license?.payment_reminders ?? true} />
+          Enviar recordatorios de pago a esta empresa
+        </label>
+      )}
       {!invite && (
         <Field label="Fin del período de gracia (opcional)">
           <input
@@ -149,15 +165,24 @@ export function PlatformAdmin() {
     [creating, setCreating] = useState(false);
   const [auditing, setAuditing] = useState<Company | null>(null),
     [auditRevision, setAuditRevision] = useState(0);
+  const [tab, setTab] = useState<'overview' | 'companies' | 'reminders' | 'revenue' | 'audit'>('companies');
+  const [trialFor, setTrialFor] = useState<Company | null>(null),
+    [detailFor, setDetailFor] = useState<Company | null>(null),
+    [rejectFor, setRejectFor] = useState<Company | null>(null),
+    [creatingCompany, setCreatingCompany] = useState(false);
   const [paying, setPaying] = useState<Company | null>(null),
     [viewingPayments, setViewingPayments] = useState<Company | null>(null),
     [paymentsRevision, setPaymentsRevision] = useState(0),
     [filter, setFilter] = useState<ExpiryFilter>('all');
   // Un solo panel de trabajo abierto a la vez.
-  function openPanel(panel: 'license' | 'pay' | 'payments' | 'none', company?: Company) {
+  function openPanel(panel: 'license' | 'pay' | 'payments' | 'trial' | 'detail' | 'reject' | 'none', company?: Company) {
     setSelected(panel === 'license' ? (company ?? null) : null);
     setPaying(panel === 'pay' ? (company ?? null) : null);
     setViewingPayments(panel === 'payments' ? (company ?? null) : null);
+    setTrialFor(panel === 'trial' ? (company ?? null) : null);
+    setDetailFor(panel === 'detail' ? (company ?? null) : null);
+    setRejectFor(panel === 'reject' ? (company ?? null) : null);
+    setCreatingCompany(false);
     setCreating(false);
     setIssued(null);
   }
@@ -201,6 +226,10 @@ export function PlatformAdmin() {
             graceUntil: data.get('graceUntil')
               ? new Date(String(data.get('graceUntil'))).toISOString()
               : null,
+            nextPaymentAt: data.get('nextPaymentAt')
+              ? new Date(String(data.get('nextPaymentAt'))).toISOString()
+              : null,
+            paymentReminders: data.has('paymentReminders'),
             reason: data.get('reason'),
           },
         });
@@ -233,10 +262,31 @@ export function PlatformAdmin() {
     }
   }
   const visible = companies.data?.items.filter((company) => matchesExpiry(company.license, filter)) ?? [];
+  const finish = (message: string) => {
+    openPanel('none');
+    companies.refresh();
+    setAuditRevision((value) => value + 1);
+    setSaved(message);
+  };
+  const tabs = [
+    ['overview', 'Resumen'], ['companies', 'Empresas'], ['reminders', 'Recordatorios'], ['revenue', 'Ingresos y reparto'], ['audit', 'Auditoría'],
+  ] as const;
   return (
     <section className="surface platform-admin">
       <p className="eyebrow">LOSYORDIS · SUPERADMIN</p>
       <h1>Empresas y licencias</h1>
+      <nav className="segmented platform-tabs" aria-label="Secciones del superadmin">
+        {tabs.map(([key, text]) => (
+          <button key={key} type="button" aria-pressed={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
+            {text}
+          </button>
+        ))}
+      </nav>
+      {tab === 'overview' && <MetricsPanel />}
+      {tab === 'reminders' && <RemindersPanel />}
+      {tab === 'revenue' && <RevenuePanel />}
+      {tab === 'audit' && <PlatformAuditPanel />}
+      {tab === 'companies' && (<>
       <p className="muted">
         Los accesos se conceden por invitación con licencia. Las pruebas requieren autorización
         expresa. Activar una licencia registra tu aprobación; no confirma un cobro bancario.
@@ -255,6 +305,29 @@ export function PlatformAdmin() {
       >
         Invitar empresa con licencia
       </button>
+      <button
+        className="button secondary"
+        disabled={busy}
+        onClick={() => {
+          openPanel('none');
+          setCreating(false);
+          setCreatingCompany(true);
+        }}
+      >
+        Crear empresa para cliente
+      </button>
+      {creatingCompany && (
+        <CreateCompanyPanel onClose={() => setCreatingCompany(false)} onCreated={() => companies.refresh()} />
+      )}
+      {trialFor && (
+        <TrialPanel key={trialFor.id + ':' + trialFor.license.version} company={trialFor} onClose={() => setTrialFor(null)} onDone={finish}
+          onStale={() => { setTrialFor(null); companies.refresh(); }} />
+      )}
+      {detailFor && <CompanyDetail key={detailFor.id} company={detailFor} onClose={() => setDetailFor(null)} onChanged={setSaved} />}
+      {rejectFor && (
+        <RejectPanel company={rejectFor} onClose={() => setRejectFor(null)} onDone={finish}
+          onStale={() => { setRejectFor(null); companies.refresh(); }} />
+      )}
       {issued && (
         <section className="surface narrow">
           <h2>Entrega la invitación de forma privada</h2>
@@ -386,6 +459,19 @@ export function PlatformAdmin() {
           <button className="button secondary" disabled={busy} onClick={() => setAuditing(company)}>
             Ver historial de {company.name}
           </button>
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('trial', company)}>
+            {company.license.status === 'TRIAL' && company.license.approved_at
+              ? 'Gestionar prueba de ' + company.name
+              : 'Otorgar prueba gratis a ' + company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('detail', company)}>
+            Ver detalle de {company.name}
+          </button>
+          {company.license.status === 'PENDING_APPROVAL' && (
+            <button className="button secondary" disabled={busy} onClick={() => openPanel('reject', company)}>
+              Rechazar registro de {company.name}
+            </button>
+          )}
         </section>
       ))}
       <button
@@ -432,6 +518,7 @@ export function PlatformAdmin() {
           )}
         </section>
       ))}
+      </>)}
     </section>
   );
 }

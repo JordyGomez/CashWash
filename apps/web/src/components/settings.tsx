@@ -5,7 +5,8 @@ import { washStates, type WashState } from '@cashwash/shared/operations';
 import { api, can, stateNames, useResource } from '../lib/client';
 import type { Branch, Session } from '../lib/types';
 import { moduleNames } from '../lib/modules';
-import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import { billingCycles, formatDate, formatMoney, licensePrice, licenseStates, paymentMethods, type CommercialLicense } from '../lib/licenses';
+import type { Subscription } from '../lib/types';
 import { Field, Icon, Loading, Notice, SectionHeading } from './ui';
 
 const permissionNames: Record<Permission, string> = {
@@ -57,6 +58,7 @@ export function Settings({
   branches: Branch[];
   onChanged: () => void;
 }) {
+  const subscription = useResource<Subscription>('/subscription');
   const details = useResource<SettingsData>('/tenant'),
     workflow = useResource<{ states: WashState[]; version: number }>('/workflow');
   const [error, setError] = useState(''),
@@ -93,19 +95,12 @@ export function Settings({
         <Loading />
       ) : (
         <div className="settings-grid">
-          <section className="surface">
+          <section className="surface subscription-panel" id="mi-suscripcion">
             <h2>Mi licencia</h2>
-            <dl className="detail-list">
-              <div><dt>Estado</dt><dd>{details.data.license.approved ? licenseStates[details.data.license.status] : 'Pendiente de aprobación por LosYordis'}</dd></div>
-              <div><dt>Plan</dt><dd>{details.data.license.plan_name}</dd></div>
-              <div><dt>Período</dt><dd>{billingCycles[details.data.license.billing_cycle]}</dd></div>
-              <div><dt>Precio acordado</dt><dd>{licensePrice(details.data.license)}</dd></div>
-              <div><dt>Vencimiento</dt><dd>{new Date(details.data.license.expires_at).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>
-              {details.data.license.grace_until && <div><dt>Fin de gracia</dt><dd>{new Date(details.data.license.grace_until).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
-              <div><dt>Límites contratados</dt><dd>{details.data.license.max_branches} sucursal(es) · {details.data.license.max_employees} persona(s), incluido el dueño</dd></div>
-            </dl>
+            <SubscriptionDetails license={details.data.license} subscription={subscription.data} />
             <p className="help">LosYordis autoriza las renovaciones y los cambios de plan.</p>
           </section>
+          <FiscalReadiness />
           <section className="surface">
             <h2>Identidad del negocio</h2>
             <p className="help">Estos datos identifican tu empresa dentro de la plataforma.</p>
@@ -398,5 +393,88 @@ export function Settings({
         </div>
       )}
     </>
+  );
+}
+
+const sourceText = { SCHEDULED: 'Fecha acordada con LosYordis', EXPIRY: 'Coincide con el vencimiento de la licencia' };
+function SubscriptionDetails({ license, subscription }: { license: SettingsData['license']; subscription?: Subscription }) {
+  const status = !license.approved
+    ? 'Pendiente de aprobación por LosYordis'
+    : subscription?.trial
+      ? 'Prueba gratuita autorizada'
+      : licenseStates[license.status];
+  return (
+    <>
+      <dl className="detail-list">
+        <div><dt>Estado</dt><dd>{status}</dd></div>
+        <div><dt>Plan</dt><dd>{license.plan_name}</dd></div>
+        <div><dt>Período</dt><dd>{billingCycles[license.billing_cycle]}</dd></div>
+        <div><dt>Precio acordado</dt><dd>{licensePrice(license)}</dd></div>
+        {subscription && (
+          <div className="detail-highlight">
+            <dt>Próxima fecha de pago</dt>
+            <dd>
+              {subscription.nextPaymentAt ? (
+                <>
+                  {formatDate(subscription.nextPaymentAt)}
+                  <small>
+                    {sourceText[subscription.nextPaymentSource!]}
+                    {subscription.daysUntilPayment !== null &&
+                      ' · ' + (subscription.daysUntilPayment < 0
+                        ? 'vencida hace ' + -subscription.daysUntilPayment + ' día(s)'
+                        : subscription.daysUntilPayment === 0 ? 'hoy'
+                          : 'en ' + subscription.daysUntilPayment + ' día(s)')}
+                  </small>
+                </>
+              ) : subscription.trial ? 'Sin cobro durante la prueba' : 'Sin cobro programado'}
+            </dd>
+          </div>
+        )}
+        <div><dt>{subscription?.trial ? 'Fin de la prueba' : 'Vencimiento de la licencia'}</dt><dd>{new Date(license.expires_at).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>
+        {license.grace_until && <div><dt>Fin de gracia</dt><dd>{new Date(license.grace_until).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
+        {subscription?.autoRenew ? (
+          <div><dt>Renovación automática</dt><dd>Activada</dd></div>
+        ) : (
+          subscription && <div><dt>Renovación</dt><dd>Manual: LosYordis registra cada pago y renueva la licencia</dd></div>
+        )}
+        <div><dt>Límites contratados</dt><dd>{license.max_branches} sucursal(es) · {license.max_employees} persona(s), incluido el dueño</dd></div>
+      </dl>
+      {subscription && subscription.payments.length > 0 && (
+        <details className="subscription-payments">
+          <summary>Pagos registrados ({subscription.payments.length})</summary>
+          <ul>
+            {subscription.payments.map((p) => (
+              <li key={p.recorded_at}>
+                <span>{formatDate(p.recorded_at)}</span>
+                <strong>{formatMoney(p.amount_minor, p.currency)}</strong>
+                <small>{paymentMethods[p.method] ?? p.method} · cubre hasta {formatDate(p.period_end)}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+type Readiness = { canIssue: boolean; checks: { key: string; ok: boolean; text: string }[] };
+function FiscalReadiness() {
+  const readiness = useResource<Readiness>('/fiscal/readiness');
+  if (!readiness.data) return null;
+  return (
+    <section className="surface">
+      <h2>Facturación electrónica (e-CF)</h2>
+      <p className="help">
+        CashWash todavía no emite comprobantes fiscales. Los recibos de caja son internos y no sustituyen un e-CF.
+        Esta lista muestra lo que falta para habilitarla.
+      </p>
+      <ul className="readiness-list">
+        {readiness.data.checks.map((check) => (
+          <li key={check.key} className={check.ok ? 'ok' : 'pending'}>
+            <Icon name={check.ok ? 'check' : 'clock'} size={16} />
+            <span>{check.text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

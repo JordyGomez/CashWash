@@ -20,6 +20,7 @@ import { Icon, Loading, Notice, ScreenLoading } from './ui';
 import { BrandMark } from './brand';
 import { MotionToggle } from './motion';
 import { Board } from './board';
+import { SubscriptionNoticeCard } from './subscription-notice';
 
 // Secondary modules are downloaded on demand; the shared shell and primary board stay ready.
 // Persistent boundaries below let a transition keep the current screen while code arrives.
@@ -350,6 +351,23 @@ function Workspace({
     setSelectedOrder(null);
     window.scrollTo({ top: 0 });
   }
+  const canSeeSubscription = nav.some((n) => n.key === 'settings');
+  function openSubscription() {
+    if (!canSeeSubscription) return;
+    go('settings');
+    // La sección se monta tras la navegación; se desplaza cuando ya existe.
+    window.setTimeout(() => document.getElementById('mi-suscripcion')?.scrollIntoView({ block: 'start' }), 350);
+  }
+  // Enlace de los correos de recordatorio: /?vista=suscripcion abre Mi suscripción.
+  useEffect(() => {
+    if (!session || !canSeeSubscription) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('vista') !== 'suscripcion') return;
+    params.delete('vista');
+    window.history.replaceState(null, '', window.location.pathname + (params.size ? '?' + params : ''));
+    openSubscription();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(session), canSeeSubscription]);
   if (!session)
     return (
       <main className="boot">
@@ -565,6 +583,9 @@ function Workspace({
             </Suspense>
           </div>
         </main>
+        {canSeeSubscription && (
+          <SubscriptionNoticeCard tenantId={session.tenant.id} notice={session.subscriptionNotice} onOpen={openSubscription} />
+        )}
         <footer className="workspace-footer">
           <span>{session.tenant.name}</span>
           <span>Operación especializada para car wash · {branding.productName}</span>

@@ -3,6 +3,7 @@ import { branding } from '@cashwash/config/branding';
 import { MotionProvider } from '../components/motion';
 import './globals.css';
 import './interface.css';
+import './refinements.css';
 export const metadata: Metadata = {
   title: branding.productName + ' · Tu operación, en orden',
   description: 'Gestión de operaciones de car wash por ' + branding.developer,

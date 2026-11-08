@@ -6,6 +6,20 @@ import { Field, Icon, Notice } from './ui';
 import { BrandMark, BrandRelief } from './brand';
 import { MotionToggle } from './motion';
 
+type Mode = 'login' | 'invite' | 'signup' | 'owner';
+const titles: Record<Mode, string> = {
+  login: 'Bienvenido de nuevo',
+  invite: 'Activa tu empresa',
+  signup: 'Crea tu empresa',
+  owner: 'Activa tu acceso',
+};
+const intros: Record<Mode, string> = {
+  login: 'Entra para ver qué está pasando en tu car wash.',
+  invite: 'Necesitas una invitación de LosYordis con una licencia asignada.',
+  signup:
+    'Registra tu negocio y tu cuenta de propietario. LosYordis revisará la solicitud y activará tu licencia; mientras tanto podrás entrar y consultar tu espacio.',
+  owner: 'LosYordis creó tu empresa. Usa el código privado que te entregaron para elegir tu contraseña.',
+};
 export function Auth({
   onLogin,
   message,
@@ -15,10 +29,16 @@ export function Auth({
   message?: string;
   platformOnly?: boolean;
 }) {
-  const [register, setRegister] = useState(false),
+  const [mode, setMode] = useState<Mode>('login'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [mfa, setMfa] = useState(false);
+  const creating = mode !== 'login';
+  function switchTo(next: Mode) {
+    setMode(next);
+    setError('');
+    setMfa(false);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -27,7 +47,7 @@ export function Auth({
     const email = String(data.get('email')),
       password = String(data.get('password'));
     try {
-      if (register) {
+      if (mode === 'invite') {
         await api('/auth/register', {
           method: 'POST',
           body: {
@@ -38,8 +58,25 @@ export function Auth({
             invitationCode: data.get('invitationCode'),
           },
         });
-        setRegister(false);
+      } else if (mode === 'signup') {
+        const phone = String(data.get('phone') ?? '').trim();
+        await api('/auth/signup', {
+          method: 'POST',
+          body: {
+            email,
+            password,
+            businessName: data.get('businessName'),
+            ownerName: data.get('ownerName'),
+            ...(phone ? { phone } : {}),
+          },
+        });
+      } else if (mode === 'owner') {
+        await api('/auth/owner-access', {
+          method: 'POST',
+          body: { email, password, invitationCode: data.get('invitationCode') },
+        });
       }
+      if (creating) setMode('login');
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -86,47 +123,39 @@ export function Auth({
         </p>
       </aside>
       <section className="auth-form-wrap">
-        <div className="auth-form">
+        <div className="auth-form" key={mode}>
           <span className="auth-icon">
             <Icon name="lock" size={26} />
           </span>
           <p className="eyebrow">TU OPERACIÓN COMIENZA AQUÍ</p>
-          <h2>
-            {register
-              ? 'Activa tu empresa'
-              : platformOnly
-                ? 'Administración LosYordis'
-                : 'Bienvenido de nuevo'}
-          </h2>
-          <p className="muted">
-            {register
-              ? 'Necesitas una invitación de LosYordis con una licencia asignada.'
-              : 'Entra para ver qué está pasando en tu car wash.'}
-          </p>
+          <h2>{platformOnly ? 'Administración LosYordis' : titles[mode]}</h2>
+          <p className="muted">{intros[mode]}</p>
           <Notice kind="success">{message}</Notice>
           <Notice>{error}</Notice>
           <form onSubmit={submit}>
-            {register && (
-              <>
-                <Field label="Nombre de tu car wash">
-                  <input name="businessName" required maxLength={120} autoComplete="organization" />
-                </Field>
-                <Field label="Código de invitación">
-                  <input
-                    name="invitationCode"
-                    type="password"
-                    required
-                    minLength={43}
-                    maxLength={43}
-                    autoComplete="off"
-                  />
-                </Field>
-                <Field label="Tu nombre">
-                  <input name="ownerName" required maxLength={120} autoComplete="name" />
-                </Field>
-              </>
+            {(mode === 'invite' || mode === 'signup') && (
+              <Field label="Nombre de tu car wash">
+                <input name="businessName" required maxLength={120} autoComplete="organization" />
+              </Field>
             )}
-            <Field label={register ? 'Correo electrónico' : 'Correo o identificador de acceso'}>
+            {(mode === 'invite' || mode === 'owner') && (
+              <Field label={mode === 'owner' ? 'Código de acceso' : 'Código de invitación'}>
+                <input
+                  name="invitationCode"
+                  type="password"
+                  required
+                  minLength={43}
+                  maxLength={43}
+                  autoComplete="off"
+                />
+              </Field>
+            )}
+            {(mode === 'invite' || mode === 'signup') && (
+              <Field label="Tu nombre">
+                <input name="ownerName" required maxLength={120} autoComplete="name" />
+              </Field>
+            )}
+            <Field label={creating ? 'Correo electrónico' : 'Correo o identificador de acceso'}>
               <input
                 name="email"
                 type="email"
@@ -136,17 +165,28 @@ export function Auth({
                 placeholder="tu@carwash.com"
               />
             </Field>
+            {mode === 'signup' && (
+              <Field label="Teléfono de contacto (opcional)">
+                <input
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={20}
+                  autoComplete="tel"
+                />
+              </Field>
+            )}
             <Field
               label="Contraseña"
-              help={register ? 'Usa una frase de al menos 15 caracteres.' : undefined}
+              help={creating ? 'Usa una frase de al menos 15 caracteres.' : undefined}
             >
               <input
                 name="password"
                 type="password"
-                minLength={register ? 15 : 1}
+                minLength={creating ? 15 : 1}
                 maxLength={128}
                 required
-                autoComplete={register ? 'new-password' : 'current-password'}
+                autoComplete={creating ? 'new-password' : 'current-password'}
               />
             </Field>
             {mfa && (
@@ -164,27 +204,43 @@ export function Auth({
             <button className="button primary full" disabled={busy}>
               {busy
                 ? 'Conectando…'
-                : register
+                : mode === 'invite'
                   ? 'Activar mi empresa'
-                  : platformOnly
-                    ? 'Entrar al superadmin'
-                    : 'Entrar a mi car wash'}
+                  : mode === 'signup'
+                    ? 'Crear mi empresa'
+                    : mode === 'owner'
+                      ? 'Activar mi acceso'
+                      : platformOnly
+                        ? 'Entrar al superadmin'
+                        : 'Entrar a mi car wash'}
               <Icon name="arrow" size={18} />
             </button>
           </form>
           {!platformOnly && (
             <div className="auth-switch">
-              {register ? '¿Ya tienes una cuenta?' : '¿Es tu primera vez?'}{' '}
-              <button
-                className="text-button"
-                onClick={() => {
-                  setRegister(!register);
-                  setError('');
-                  setMfa(false);
-                }}
-              >
-                {register ? 'Iniciar sesión' : 'Tengo una invitación'}
-              </button>
+              {creating ? (
+                <>
+                  ¿Ya tienes una cuenta?{' '}
+                  <button className="text-button" onClick={() => switchTo('login')}>
+                    Iniciar sesión
+                  </button>
+                </>
+              ) : (
+                <>
+                  ¿Es tu primera vez?{' '}
+                  <button className="text-button" onClick={() => switchTo('invite')}>
+                    Tengo una invitación
+                  </button>
+                  <span className="auth-switch-options">
+                    <button className="text-button" onClick={() => switchTo('signup')}>
+                      Quiero crear mi empresa
+                    </button>
+                    <button className="text-button" onClick={() => switchTo('owner')}>
+                      LosYordis creó mi empresa
+                    </button>
+                  </span>
+                </>
+              )}
             </div>
           )}
           {platformOnly && (
@@ -193,7 +249,9 @@ export function Auth({
             </p>
           )}
           <p className="auth-help">
-            Para activar una empresa, contacta a LosYordis y solicita tu licencia e invitación.
+            {mode === 'signup'
+              ? 'Crear la empresa no activa una prueba gratis ni una licencia comercial: LosYordis las autoriza después de revisar tu solicitud.'
+              : 'Para activar una empresa con licencia, contacta a LosYordis o crea tu empresa y espera su aprobación.'}
           </p>
           <MotionToggle label />
         </div>

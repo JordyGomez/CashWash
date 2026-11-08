@@ -1,7 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, useResource } from '../lib/client';
-import { billingCycles, formatMoney, licensePrice, paymentMethods } from '../lib/licenses';
+import { billingCycles, formatMoney, licensePrice, paymentMethods, periodLabel } from '../lib/licenses';
 import type { Page } from '../lib/types';
 import { Field, Loading, Notice } from './ui';
 
@@ -189,7 +189,7 @@ export function PaymentForm({
               </Field>
             ) : (
               <Field
-                label={license.billing_cycle === 'ANNUAL' ? 'Años pagados' : 'Meses pagados'}
+                label={periodLabel[license.billing_cycle] ?? 'Períodos pagados'}
                 help="El vencimiento se extiende desde la fecha actual de vencimiento, o desde hoy si ya venció."
               >
                 <input

@@ -68,9 +68,10 @@ export async function upstream(
 }
 export async function apiRequest(
   path: string,
-  options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; extraHeaders?: Record<string, string> } = {},
 ) {
   const headers = {
+    ...(options.extraHeaders ?? {}),
     ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
     ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
     ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
