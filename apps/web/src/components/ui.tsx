@@ -180,3 +180,38 @@ export function SectionHeading({
     </div>
   );
 }
+/**
+ * Panel que se abre en la misma página que el botón que lo activa: al montarse se coloca
+ * arriba de inmediato (sin animación, para no producir saltos) y mueve el foco a su título.
+ */
+export function useRevealOnOpen<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    element.scrollIntoView({ block: 'start', behavior: 'auto' });
+    const heading = element.querySelector<HTMLElement>('h1, h2');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, []);
+  return ref;
+}
+/** Sección que se abre desde un botón de una lista: aparece desde su inicio. */
+export function RevealPanel({
+  className = 'surface',
+  label,
+  children,
+}: {
+  className?: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  const ref = useRevealOnOpen<HTMLElement>();
+  return (
+    <section ref={ref} className={className + ' revealed-panel'} aria-label={label}>
+      {children}
+    </section>
+  );
+}

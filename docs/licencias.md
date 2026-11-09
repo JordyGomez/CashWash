@@ -79,3 +79,17 @@ Ni Yordi Gómez ni Yordi Lewis tienen que marcar nada a mano:
 4. **Correo de activación** cuando vuelve a estar vigente — al registrar un pago, editar la licencia, extender o convertir una prueba —: «Tu sistema CashWash fue activado nuevamente». La primera activación envía «Tu sistema CashWash ya está activo». Si se reactiva antes de que salga el correo de vencimiento, ese correo se cancela.
 
 Los correos se envían al momento tras la acción del superadmin o el vencimiento detectado, y el mantenimiento programado reintenta los pendientes. Sin proveedor de correo configurado quedan «Pendiente» y se ven en `/superadmin` → Recordatorios (filtro por tipo).
+
+## Vigencia desde la activación (migración 013, 0.14)
+
+**Activación real.** `activated_at` registra la fecha y hora en que la licencia empieza a usarse: cuando el dueño activa su empresa con la invitación, o cuando LosYordis aprueba por primera vez una licencia que nunca se había activado. Una invitación con ciclo periódico no guarda fecha de vencimiento ni consume días mientras espera. Las licencias ya aprobadas reciben como activación la fecha de registro de su empresa; sus vencimientos y estados no cambian.
+
+**Cálculo del vencimiento.** Los ciclos mensual, trimestral (3 meses), semestral (6 meses) y anual vencen un período después de la activación, sumando meses en la zona horaria del negocio (America/Santo_Domingo por defecto, editable en Configuración → Identidad del negocio). Por ejemplo, una licencia mensual activada el 15 de noviembre de 2026 vence el 15 de diciembre de 2026 a la misma hora. Si el día no existe en el mes de destino se usa el último día del mes (31 de enero → 28 o 29 de febrero), y varios períodos se cuentan desde el inicio para no perder el día original (31 de enero + 2 meses = 31 de marzo). El cálculo vive en la función SQL `license_period_end`, que usan la activación, los cobros y la renovación automática. Las licencias personalizadas usan una fecha explícita.
+
+**Renovación manual o automática.** Cada licencia tiene un modo. Manual (predeterminado) se renueva al registrar un pago. Automática se extiende sola hasta el siguiente fin de período cuando el anterior termina, siempre que la licencia esté activa y aprobada; la renovación se aplica en la siguiente petición de la empresa o al consultarla desde `/superadmin`, queda en el historial como «Renovación automática» y es segura ante peticiones simultáneas: la fila se bloquea y la condición se vuelve a evaluar, así que solo una petición renueva. `paid_through` guarda hasta dónde está cubierta la licencia: un pago de una licencia automática cubre primero los períodos ya renovados sin pagar, en lugar de añadir otro, de modo que el mismo período no se extiende dos veces.
+
+**Días adicionales.** Desde `/superadmin`, «Conceder días» suma de 1 a 365 días al vencimiento vigente, o a hoy si ya venció, con un motivo obligatorio. No cuentan como pagados ni cambian el estado: una licencia suspendida o vencida se reactiva desde «Gestionar licencia». Exige la versión leída, así que un doble clic no concede los días dos veces.
+
+**Modificación manual.** «Gestionar licencia» permite cambiar el vencimiento; solo se envía si se modificó, de modo que guardar otros datos no lo altera. Cada cambio queda auditado.
+
+**Historial.** El historial distingue activaciones, pagos, días adicionales, renovaciones automáticas, suspensiones, cancelaciones, reactivaciones y cambios de condiciones, con actor, fecha, motivo y valores anteriores y posteriores.

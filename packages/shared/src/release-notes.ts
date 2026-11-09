@@ -16,6 +16,31 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const releases: Release[] = [
   {
+    version: '0.14.0',
+    date: '9 de noviembre de 2026',
+    title: 'Más simple para entrar y para contar tus días',
+    items: [
+      {
+        icon: 'check',
+        title: 'Contraseñas más cómodas',
+        text: 'Ahora tu contraseña puede tener desde 8 caracteres. Puedes usar una frase larga, espacios o cualquier símbolo; no te pediremos mayúsculas ni números. Tu contraseña actual sigue funcionando igual.',
+        audience: 'all',
+      },
+      {
+        icon: 'clock',
+        title: 'Tu licencia cuenta desde que la activas',
+        text: 'Los días de tu plan empiezan a contar el día en que activas tu empresa, no antes. En Configuración, Mi licencia, ves cuándo se activó y hasta cuándo es válida.',
+        audience: 'owner',
+      },
+      {
+        icon: 'settings',
+        title: 'Elige tu zona horaria',
+        text: 'En Configuración, Identidad del negocio, puedes indicar la zona horaria de tu car wash. Las fechas y los vencimientos se calculan con tu hora local.',
+        audience: 'owner',
+      },
+    ],
+  },
+  {
     version: '0.13.0',
     date: '8 de noviembre de 2026',
     title: 'Te podemos ayudar con todo',

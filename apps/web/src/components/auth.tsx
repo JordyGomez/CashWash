@@ -1,6 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { branding } from '@cashwash/config/branding';
+import { passwordPolicy } from '@cashwash/shared/passwords';
 import { api } from '../lib/client';
 import { Field, Icon, Notice } from './ui';
 import { BrandMark, BrandRelief } from './brand';
@@ -180,13 +181,13 @@ export function Auth({
             )}
             <Field
               label="Contraseña"
-              help={creating ? 'Usa una frase de al menos 15 caracteres.' : undefined}
+              help={creating ? 'Mínimo ' + passwordPolicy.min + ' caracteres. Puedes usar frases largas, espacios y cualquier símbolo.' : undefined}
             >
               <input
                 name="password"
                 type="password"
-                minLength={creating ? 15 : 1}
-                maxLength={128}
+                minLength={creating ? passwordPolicy.min : 1}
+                maxLength={passwordPolicy.max}
                 required
                 autoComplete={creating ? 'new-password' : 'current-password'}
               />
@@ -316,17 +317,26 @@ export function PasswordForm({
       <Notice>{error}</Notice>
       <form onSubmit={submit}>
         <Field label="Contraseña actual">
-          <input name="currentPassword" type="password" autoComplete="current-password" required />
+          <input
+            name="currentPassword"
+            type="password"
+            maxLength={passwordPolicy.max}
+            autoComplete="current-password"
+            required
+          />
         </Field>
         <Field
           label="Nueva contraseña"
-          help="Al menos 15 caracteres. Puedes usar una frase fácil de recordar."
+          help={
+            'Mínimo ' + passwordPolicy.min + ' caracteres (' + passwordPolicy.platformMin +
+            ' en cuentas de superadmin). Puedes usar una frase larga y fácil de recordar.'
+          }
         >
           <input
             name="newPassword"
             type="password"
-            minLength={15}
-            maxLength={128}
+            minLength={passwordPolicy.min}
+            maxLength={passwordPolicy.max}
             autoComplete="new-password"
             required
           />
@@ -335,8 +345,8 @@ export function PasswordForm({
           <input
             name="confirmPassword"
             type="password"
-            minLength={15}
-            maxLength={128}
+            minLength={passwordPolicy.min}
+            maxLength={passwordPolicy.max}
             autoComplete="new-password"
             required
           />

@@ -249,7 +249,7 @@ export type Subscription = {
   approved: boolean; status: string; planName: string; billingCycle: string;
   priceMinor: number | null; currency: string; expiresAt: string; graceUntil: string | null;
   trial: boolean; nextPaymentAt: string | null; nextPaymentSource: 'SCHEDULED' | 'EXPIRY' | null;
-  daysUntilPayment: number | null; autoRenew: boolean; remindersEnabled: boolean;
+  daysUntilPayment: number | null; autoRenew: boolean; renewalMode?: 'MANUAL' | 'AUTOMATIC'; activatedAt?: string | null; remindersEnabled: boolean;
   notice: SubscriptionNotice | null;
   payments: { recorded_at: string; amount_minor: number; currency: string; method: string; periods: number; period_start: string; period_end: string }[];
 };

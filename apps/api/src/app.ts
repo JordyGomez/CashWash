@@ -25,19 +25,21 @@ import { licenseAllowsWrites } from './commercial.js';
 import { effectiveLicense, syncLicenseExpiry } from './license-lifecycle.js';
 import { deliverPending } from './reminders.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
+import { renewDue } from './license-periods.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { HttpError, requireValue } from './errors.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { appVersion } from '../../../packages/config/src/version.js';
+import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
 import { builtInRoles, moduleDefinitions, permissions, type ModuleKey, type Permission } from '../../../packages/shared/src/modules.js';
 
 const id = z.string().uuid();
 const label = z.string().trim().min(1).max(120);
 const email = z.email().max(254).transform((v) => v.toLowerCase());
-const password = z.string().min(15).max(128);
-const loginSchema = z.object({ email, password: z.string().min(1).max(128), code: z.string().regex(/^\d{6}$/).optional() }).strict();
-const settingSchema = z.object({ name: label, legalName: label.nullable().optional(), rnc: z.string().regex(/^(\d{9}|\d{11})$/).nullable().optional(), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i), version: z.number().int().positive() }).strict();
+const password = z.string().min(passwordPolicy.min).max(passwordPolicy.max);
+const loginSchema = z.object({ email, password: z.string().min(1).max(passwordPolicy.max), code: z.string().regex(/^\d{6}$/).optional() }).strict();
+const settingSchema = z.object({ name: label, legalName: label.nullable().optional(), rnc: z.string().regex(/^(\d{9}|\d{11})$/).nullable().optional(), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i), timezone: z.string().trim().min(1).max(64).optional(), version: z.number().int().positive() }).strict();
 
 export { licenseAllowsWrites } from './commercial.js';
 export type AppOptions = {
@@ -82,6 +84,8 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     return db.tx(async (sql) => {
       const role = requireValue((await sql.query<{ permissions: Permission[] }>('SELECT permissions FROM roles WHERE id=$1', [user.role_id]))[0], 403, 'FORBIDDEN');
       if (permission && !role.permissions.includes(permission)) throw new HttpError(403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+      // Una licencia con renovación automática se extiende aquí si su período terminó.
+      await renewDue(sql, audit);
       const license = requireValue((await sql.query<License>(write ? 'SELECT * FROM licenses FOR UPDATE' : 'SELECT * FROM licenses FOR SHARE'))[0], 403, 'LICENSE_MISSING');
       if (write && !licenseAllowsWrites(license)) throw new HttpError(403, 'LICENSE_READ_ONLY', 'La licencia permite consultar el historial; contacta al propietario para reactivar');
       return work(sql, { user, license, permissions: role.permissions });
@@ -185,7 +189,9 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   app.post('/v1/auth/password', async (request, reply) => {
     const user = await currentUser(request, true);
     if (isSupportAccount(user)) throw new HttpError(403, 'SUPPORT_ACCOUNT', 'La cuenta de soporte no tiene contraseña propia');
-    const body = z.object({ currentPassword: z.string().min(1).max(128), newPassword: password }).strict().parse(request.body);
+    const body = z.object({ currentPassword: z.string().min(1).max(passwordPolicy.max), newPassword: password }).strict().parse(request.body);
+    if (user.platform_admin && body.newPassword.length < passwordPolicy.platformMin)
+      throw new HttpError(400, 'PASSWORD_TOO_SHORT', 'Las cuentas de superadmin necesitan al menos ' + passwordPolicy.platformMin + ' caracteres');
     if (body.currentPassword === body.newPassword) throw new HttpError(400, 'PASSWORD_UNCHANGED', 'Elige una contraseña nueva');
     const encoded = await hashPassword(body.newPassword);
     await db.tx(async (sql) => {
@@ -205,8 +211,11 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   }));
   app.patch('/v1/tenant', (request) => tenantAction(request, 'tenant.write', true, async (sql, c) => {
     const body = settingSchema.parse(request.body);
+    // La zona horaria rige los vencimientos y las fechas del negocio; debe existir en PostgreSQL.
+    if (body.timezone && !(await sql.query('SELECT 1 FROM pg_timezone_names WHERE name=$1', [body.timezone])).length)
+      throw new HttpError(400, 'INVALID_TIMEZONE', 'Elige una zona horaria válida');
     const before = (await sql.query('SELECT * FROM tenants'))[0];
-    const updated = (await sql.query('UPDATE tenants SET name=$1,legal_name=$2,rnc=$3,primary_color=$4,version=version+1 WHERE version=$5 RETURNING *', [body.name, body.legalName ?? null, body.rnc ?? null, body.primaryColor, body.version]))[0];
+    const updated = (await sql.query('UPDATE tenants SET name=$1,legal_name=$2,rnc=$3,primary_color=$4,timezone=COALESCE($6,timezone),version=version+1 WHERE version=$5 RETURNING *', [body.name, body.legalName ?? null, body.rnc ?? null, body.primaryColor, body.version, body.timezone ?? null]))[0];
     if (!updated) throw new HttpError(409, 'STALE_VERSION', 'Otro usuario modificó la configuración; vuelve a cargarla');
     await audit(sql, c.user, 'tenant.updated', c.user.tenant_id, { before, after: updated });
     return updated;

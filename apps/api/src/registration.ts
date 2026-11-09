@@ -1,3 +1,4 @@
+import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { builtInRoles, moduleDefinitions } from '../../../packages/shared/src/mo
 
 const email = z.email().max(254).transform((v) => v.toLowerCase());
 const name = z.string().trim().min(1).max(120);
-const password = z.string().min(15).max(128);
+const password = z.string().min(passwordPolicy.min).max(passwordPolicy.max);
 const rnc = z.string().regex(/^(\d{9}|\d{11})$/);
 const phone = z.string().trim().regex(/^[0-9+() -]{7,20}$/);
 const code = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

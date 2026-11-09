@@ -36,6 +36,7 @@ export async function testInvitation(
     id = randomUUID();
   const terms: LicenseTerms = {
     status: 'TRIAL',
+    renewalMode: 'MANUAL',
     expiresAt: new Date(Date.now() + 86400000).toISOString(),
     maxBranches: 1,
     maxEmployees: 5,

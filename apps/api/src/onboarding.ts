@@ -1,3 +1,5 @@
+import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
+import { isPeriodic, renewDue } from './license-periods.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -119,7 +121,7 @@ export function registerOnboarding(
         throw invalidInvitation();
       const body = credentials
         .extend({
-          password: z.string().min(15).max(128),
+          password: z.string().min(passwordPolicy.min).max(passwordPolicy.max),
           businessName: z.string().trim().min(1).max(120),
           ownerName: z.string().trim().min(1).max(120),
           acceptTerms: z.literal(true).optional(),
@@ -140,7 +142,9 @@ export function registerOnboarding(
         )[0];
         if (!issuer) throw invalidInvitation();
         const terms = licenseTerms.parse(invite.license_terms);
-        if (Date.parse(terms.expiresAt) <= Date.now()) throw invalidInvitation();
+        // Los ciclos periódicos empiezan a consumir su período ahora, al activarse la empresa.
+        const periodic = isPeriodic(terms.commercial.billingCycle);
+        if (!periodic && Date.parse(terms.expiresAt!) <= Date.now()) throw invalidInvitation();
         await sql.query('INSERT INTO tenants(id,name,primary_color) VALUES ($1,$2,$3)', [
           tenantId,
           body.businessName,
@@ -163,12 +167,16 @@ export function registerOnboarding(
           'INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name) VALUES ($1,$2,$3,$4,$5,$6)',
           [userId, body.email, encoded, tenantId, roles.OWNER, body.ownerName],
         );
-        await sql.query(
-          'INSERT INTO licenses(tenant_id,status,expires_at,max_branches,max_employees,entitled_modules,approved_at,approved_by,plan_name,billing_cycle,price_minor,currency) VALUES($1,$2,$3,$4,$5,$6,now(),$7,$8,$9,$10,$11)',
+        const activated = (await sql.query<{ activated_at: Date; expires_at: Date }>(
+          `INSERT INTO licenses(tenant_id,status,expires_at,max_branches,max_employees,entitled_modules,approved_at,
+             approved_by,plan_name,billing_cycle,price_minor,currency,activated_at,renewal_mode,paid_through)
+           SELECT $1,$2,v.expires,$4,$5,$6,now(),$7,$8,$9,$10,$11,now(),$12,v.expires
+           FROM (SELECT COALESCE(license_period_end(now(),$9,1,(SELECT timezone FROM tenants)),$3::timestamptz) AS expires) v
+           RETURNING activated_at,expires_at`,
           [
             tenantId,
             terms.status,
-            terms.expiresAt,
+            periodic ? null : terms.expiresAt,
             terms.maxBranches,
             terms.maxEmployees,
             JSON.stringify([...new Set(terms.modules)]),
@@ -177,8 +185,9 @@ export function registerOnboarding(
             terms.commercial.billingCycle,
             terms.commercial.priceMinor,
             terms.commercial.currency,
+            terms.renewalMode,
           ],
-        );
+        ))[0]!;
         for (const key of Object.keys(moduleDefinitions))
           await sql.query(
             'INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES ($1,$2,$3)',
@@ -194,7 +203,12 @@ export function registerOnboarding(
           { id: invite.issued_by!, tenant_id: tenantId },
           'license.approved',
           tenantId,
-          { invitationId: invite.id, terms },
+          {
+            invitationId: invite.id,
+            terms,
+            activatedAt: new Date(activated.activated_at).toISOString(),
+            expiresAt: new Date(activated.expires_at).toISOString(),
+          },
         );
         return { tenantId, userId, branchId };
       }, tenantId);
@@ -209,20 +223,23 @@ export function registerOnboarding(
       .parse(request.body);
     if ((founderEmails as readonly string[]).includes(body.email))
       throw new HttpError(400, 'FOUNDER_EMAIL_RESERVED', 'Utiliza la activación de fundadores');
-    if (Date.parse(body.license.expiresAt) <= Date.now())
+    // Un ciclo periódico no guarda fecha: vence un período después de que el dueño active la cuenta.
+    const periodic = isPeriodic(body.license.commercial.billingCycle);
+    if (!periodic && Date.parse(body.license.expiresAt!) <= Date.now())
       throw new HttpError(400, 'LICENSE_EXPIRED', 'El vencimiento debe ser futuro');
+    const license = periodic ? { ...body.license, expiresAt: undefined } : body.license;
     const token = newToken(),
       id = randomUUID();
     const row = await db.tx(async (sql) => {
       const result = (
         await sql.query(
           "INSERT INTO access_invitations(id,purpose,email,token_hash,license_terms,issued_by,expires_at) VALUES($1,'BUSINESS',$2,$3,$4,$5,now()+interval '48 hours') RETURNING id,email,expires_at",
-          [id, body.email, tokenHash(token), JSON.stringify(body.license), user.id],
+          [id, body.email, tokenHash(token), JSON.stringify(license), user.id],
         )
       )[0];
       await platformAudit(sql, user.id, 'invitation.issued', id, {
         email: body.email,
-        license: body.license,
+        license,
         reason: body.reason,
       });
       return result;
@@ -284,6 +301,7 @@ export function registerOnboarding(
             'SELECT id,name,created_at,deleted_at FROM tenants',
           )
         )[0];
+        await renewDue(sql, audit);
         const license = (await sql.query('SELECT * FROM licenses'))[0];
         return { ...tenant, license };
       }, tenant_id);
@@ -321,7 +339,7 @@ export function registerOnboarding(
       const body = credentials
         .extend({
           challenge: code,
-          password: z.string().min(15).max(128),
+          password: z.string().min(passwordPolicy.platformMin).max(passwordPolicy.max),
           code: z.string().regex(/^\d{6}$/),
         })
         .parse(request.body);

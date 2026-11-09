@@ -5,7 +5,10 @@ import { washStates, type WashState } from '@cashwash/shared/operations';
 import { api, can, stateNames, useResource } from '../lib/client';
 import type { Branch, Session } from '../lib/types';
 import { moduleNames } from '../lib/modules';
-import { billingCycles, formatDate, formatMoney, licensePrice, licenseStates, paymentMethods, type CommercialLicense } from '../lib/licenses';
+import {
+  billingCycles, businessTimeZones, formatDate, formatDateTime, formatMoney, licensePrice, licenseStates, paymentMethods, renewalModes,
+  type CommercialLicense,
+} from '../lib/licenses';
 import type { Subscription } from '../lib/types';
 import { Field, Icon, Loading, Notice, SectionHeading } from './ui';
 
@@ -47,6 +50,7 @@ type SettingsData = {
   license: CommercialLicense & {
     max_branches: number; max_employees: number; status: string;
     expires_at: string; grace_until: string | null; approved: boolean;
+    activated_at: string | null; renewal_mode: string;
   };
 };
 export function Settings({
@@ -115,6 +119,7 @@ export function Settings({
                   legalName: String(d.get('legalName') ?? '').trim() || null,
                   rnc: String(d.get('rnc') ?? '').trim() || null,
                   primaryColor: d.get('primaryColor'),
+                  timezone: d.get('timezone'),
                   version: details.data!.tenant.version,
                 });
               }}
@@ -152,6 +157,16 @@ export function Settings({
                     />
                   </Field>
                 </div>
+                <Field
+                  label="Zona horaria del negocio"
+                  help="Se usa para calcular los vencimientos de la licencia y mostrar fechas."
+                >
+                  <select name="timezone" defaultValue={details.data.tenant.timezone}>
+                    {[...new Set([details.data.tenant.timezone, ...businessTimeZones])].map((zone) => (
+                      <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>
+                    ))}
+                  </select>
+                </Field>
                 <button className="button primary" disabled={busy}>
                   Guardar identidad
                 </button>
@@ -435,9 +450,12 @@ function SubscriptionDetails({ license, subscription }: { license: SettingsData[
         {license.grace_until && <div><dt>Fin de gracia</dt><dd>{new Date(license.grace_until).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
         {subscription?.autoRenew ? (
           <div><dt>Renovación automática</dt><dd>Activada</dd></div>
+        ) : subscription?.renewalMode === 'AUTOMATIC' ? (
+          <div><dt>Renovación</dt><dd>Automática, sin cargos: la licencia continúa al terminar cada período y LosYordis registra el pago</dd></div>
         ) : (
           subscription && <div><dt>Renovación</dt><dd>Manual: LosYordis registra cada pago y renueva la licencia</dd></div>
         )}
+        {subscription?.activatedAt && <div><dt>Activada el</dt><dd>{new Date(subscription.activatedAt).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
         <div><dt>Límites contratados</dt><dd>{license.max_branches} sucursal(es) · {license.max_employees} persona(s), incluido el dueño</dd></div>
       </dl>
       {subscription && subscription.payments.length > 0 && (

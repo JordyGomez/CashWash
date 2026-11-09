@@ -8,7 +8,7 @@ import { daysUntil, nextPayment, reminderStage, type CommercialLicense } from '.
  * próxima fecha de cobro y solo informa renovación automática si realmente está activa.
  */
 export function subscriptionSummary(license: License, now = Date.now(), timeZone = 'America/Santo_Domingo') {
-  const l = license as unknown as CommercialLicense & { grace_until: string | null; auto_renew: boolean; payment_reminders: boolean };
+  const l = license as unknown as CommercialLicense & { grace_until: string | null; auto_renew: boolean; payment_reminders: boolean; renewal_mode?: string; activated_at?: string | Date | null };
   const next = nextPayment(l);
   const trial = l.status === 'TRIAL' && Boolean(l.approved_at);
   const trialEnd = trial ? new Date(l.expires_at) : null;
@@ -26,6 +26,9 @@ export function subscriptionSummary(license: License, now = Date.now(), timeZone
     nextPaymentSource: next?.source ?? null,
     daysUntilPayment: next ? daysUntil(next.at, now, timeZone) : null,
     autoRenew: l.auto_renew === true,
+    // Renovación acordada sin cargos: el período continúa solo y el pago se registra después.
+    renewalMode: l.renewal_mode === 'AUTOMATIC' ? 'AUTOMATIC' : 'MANUAL',
+    activatedAt: l.activated_at ? new Date(l.activated_at).toISOString() : null,
     remindersEnabled: l.payment_reminders !== false,
     notice: next
       ? { kind: 'payment' as const, stage: reminderStage(next.at, now, timeZone), dueAt: next.at.toISOString(), days: daysUntil(next.at, now, timeZone) }

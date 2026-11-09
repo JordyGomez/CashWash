@@ -1,6 +1,6 @@
 # Base de datos de CashWash
 
-Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 12 (migraciones `001` a `012` en `apps/api/migrations/`).
+Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 13 (migraciones `001` a `013` en `apps/api/migrations/`).
 
 ## Ideas clave antes de empezar
 

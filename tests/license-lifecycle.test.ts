@@ -110,4 +110,18 @@ test('la licencia vence sola, bloquea el sistema, avisa por correo y avisa al re
   assert.equal((await notices(R.tenantId, 'LICENSE_EXPIRED'))[0].status, 'CANCELLED');
   assert.equal((await notices(R.tenantId, 'LICENSE_REACTIVATED'))[0].status, 'SENT');
   assert.ok(!sent.some((m) => m.to === R.ownerEmail && m.subject === 'Tu licencia de CashWash venció'));
+
+  // Con renovación automática acordada no se bloquea ni se avisa: el período continúa solo.
+  const Au = await company('Renueva Sola');
+  await call('PATCH', '/v1/platform/tenants/' + Au.tenantId + '/license', { ...terms(new Date(Date.now() + 86400000).toISOString()), version: 1, renewalMode: 'AUTOMATIC' });
+  await db.tx((sql) => sql.query("UPDATE licenses SET expires_at=now()-interval '1 minute'"), Au.tenantId);
+  const renewed = (await call('GET', '/v1/session/context', undefined, Au.token)).json().license;
+  assert.equal(renewed.locked, false);
+  assert.equal(renewed.status, 'ACTIVE');
+  const stored = await license(Au.tenantId);
+  assert.ok(new Date(stored.expires_at).getTime() > Date.now(), 'el vencimiento avanzó al siguiente período');
+  await runMaintenance(db, deps, 'MANUAL');
+  await settle();
+  assert.equal((await notices(Au.tenantId, 'LICENSE_EXPIRED')).length, 0);
+  assert.equal((await call('GET', '/v1/subscription', undefined, Au.token)).json().renewalMode, 'AUTOMATIC');
 });

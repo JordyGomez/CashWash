@@ -15,7 +15,9 @@ const legacyCommercialTerms = {
 export const licenseTerms = z
   .object({
     status: z.enum(['TRIAL', 'ACTIVE']),
-    expiresAt: z.iso.datetime(),
+    // Solo para CUSTOM: los ciclos periódicos vencen un período después de la activación real.
+    expiresAt: z.iso.datetime().optional(),
+    renewalMode: z.enum(['MANUAL', 'AUTOMATIC']).default('MANUAL'),
     maxBranches: z.number().int().min(1).max(1000),
     maxEmployees: z.number().int().min(1).max(10000),
     modules: z.array(z.enum(Object.keys(moduleDefinitions) as [ModuleKey, ...ModuleKey[]])).max(18),
@@ -23,5 +25,9 @@ export const licenseTerms = z
     commercial: commercialTerms.default(legacyCommercialTerms),
   })
   .strict()
-  .refine((v) => v.modules.includes('operations'), 'La licencia debe incluir operaciones');
+  .refine((v) => v.modules.includes('operations'), 'La licencia debe incluir operaciones')
+  .refine((v) => v.commercial.billingCycle !== 'CUSTOM' || Boolean(v.expiresAt), {
+    message: 'Las licencias personalizadas necesitan fecha de vencimiento',
+    path: ['expiresAt'],
+  });
 export type LicenseTerms = z.infer<typeof licenseTerms>;

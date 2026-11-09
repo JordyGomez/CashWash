@@ -66,9 +66,9 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByLabel('Período contratado', { exact: true }).selectOption('MONTHLY');
   await page.getByLabel('Precio acordado por período (opcional)', { exact: true }).fill('1299.00');
-  await page
-    .getByLabel('Vencimiento de licencia', { exact: true })
-    .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
+  // Un ciclo mensual no pide fecha: vence un mes después de que el dueño active la cuenta.
+  await expect(page.getByLabel('Vencimiento de licencia', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/El vencimiento se calcula al activarse la empresa/)).toBeVisible();
   await page
     .getByLabel('Motivo o referencia de autorización', { exact: true })
     .fill('Contrato autorizado por LosYordis para prueba aislada');
@@ -101,6 +101,11 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     await expect(owner.getByRole('heading', { name: 'Mi licencia', exact: true })).toBeVisible();
     await expect(owner.getByText('Plan comercial de prueba', { exact: true })).toBeVisible();
     await expect(owner.getByText('Mensual', { exact: true })).toBeVisible();
+    await expect(owner.getByText('Activada el', { exact: true })).toBeVisible();
+    const activated = await (await owner.request.get('/api/backend/tenant')).json();
+    const firstPeriod = new Date(activated.license.expires_at).getTime() - new Date(activated.license.activated_at).getTime();
+    expect(firstPeriod).toBeGreaterThan(27 * 86400000);
+    expect(firstPeriod).toBeLessThan(32 * 86400000);
     const contract = await (await owner.request.get('/api/backend/tenant')).json();
     expect(contract.license.price_minor).toBe(129900);
     await page.reload();
@@ -117,16 +122,29 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     await payment.getByRole('button', { name: 'Confirmar pago y renovar', exact: true }).click();
     await expect(page.getByText(/registrado\. .* queda activa hasta /)).toBeVisible();
     // Esperar a que el listado se refresque evita abrir la licencia con una versión vieja.
-    await expect(page.getByText(/Vence en (5\d|6\d) días/)).toBeVisible();
+    // Un mes desde la activación más dos meses pagados: unos 90 días.
+    await expect(page.getByText(/Vence en (8\d|9\d) días/)).toBeVisible();
     const renewed = await (await owner.request.get('/api/backend/session/context')).json();
     expect(renewed.license.status).toBe('ACTIVE');
-    expect(new Date(renewed.license.expiresAt).getTime()).toBeGreaterThan(Date.now() + 55 * 86400000);
+    expect(new Date(renewed.license.expiresAt).getTime()).toBeGreaterThan(Date.now() + 85 * 86400000);
+    await page.getByRole('button', { name: 'Conceder días a ' + name, exact: true }).click();
+    const extension = page.getByRole('region', { name: 'Conceder días a ' + name, exact: true });
+    await extension.getByLabel('Días adicionales', { exact: true }).fill('5');
+    await extension.getByLabel('Motivo de la concesión', { exact: true }).fill('Compensación por mantenimiento programado');
+    await extension.getByRole('button', { name: 'Conceder días', exact: true }).click();
+    await expect(page.getByText(/5 días concedidos a /)).toBeVisible();
+    await expect(page.getByText(/Vence en (9\d|10\d) días/)).toBeVisible();
     await page.getByRole('button', { name: 'Ver pagos de ' + name, exact: true }).click();
     const payments = page.getByRole('region', { name: 'Pagos de ' + name, exact: true });
     await expect(payments.getByText('Transferencia bancaria', { exact: false })).toBeVisible();
     await expect(payments.getByText('TRF-E2E-001', { exact: true })).toBeVisible();
     await payments.getByRole('button', { name: 'Cerrar pagos', exact: true }).click();
+    // En un teléfono, con la página desplazada hasta el final, la licencia se abre desde arriba.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.getByRole('button', { name: 'Gestionar licencia de ' + name, exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Licencia de ' + name, exact: true })).toBeInViewport();
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByLabel('Estado de licencia', { exact: true }).selectOption('SUSPENDED');
     await page
       .getByLabel('Motivo o referencia de autorización', { exact: true })
@@ -137,9 +155,11 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     ).toBeVisible();
     await page.getByRole('button', { name: 'Ver historial de ' + name, exact: true }).click();
     const history = page.getByRole('region', { name: 'Historial de licencia de ' + name, exact: true });
-    await expect(history.getByRole('heading', { name: 'Condiciones actualizadas', exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: 'Historial de licencia de ' + name, exact: true })).toBeInViewport();
+    await expect(history.getByRole('heading', { name: 'Licencia suspendida', exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: 'Días adicionales concedidos', exact: true })).toBeVisible();
     await expect(history.getByText('Suspensión autorizada para verificar control de licencia', { exact: true })).toBeVisible();
-    await expect(history.getByRole('heading', { name: 'Licencia aprobada', exact: true })).toBeVisible();
+    await expect(history.getByRole('heading', { name: 'Licencia activada', exact: true })).toBeVisible();
     await expect(history.getByRole('heading', { name: 'Pago registrado y licencia renovada', exact: true })).toBeVisible();
     const suspension = history.locator('article', {
       hasText: 'Suspensión autorizada para verificar control de licencia',

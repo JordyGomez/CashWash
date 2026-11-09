@@ -3,6 +3,8 @@ import type { Database, Sql } from './database.js';
 import { licenseAllowsWrites } from './commercial.js';
 import { ownerEmail } from './reminders.js';
 import { platformAudit } from './platform-auth.js';
+import { renewDue } from './license-periods.js';
+import type { Audit } from './context.js';
 
 // Ciclo de vida automático de la licencia. Nadie tiene que marcarla como vencida:
 // - en cada petición la API ya bloquea las escrituras al pasar expires_at (licenseAllowsWrites);
@@ -43,7 +45,13 @@ async function enqueue(sql: Sql, tenantId: string, kind: string, dueAt: string, 
  * GRACE_PERIOD (si queda gracia) o EXPIRED, lo registra como acción del sistema y pone en cola
  * el correo de licencia vencida. Debe ejecutarse en el contexto RLS de la empresa.
  */
+const systemAudit: Audit = async (sql, user, action, resourceId, details) => {
+  await sql.query('INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,details) VALUES ($1,$2,$3,$4,$5,$6)',
+    [randomUUID(), user.tenant_id, user.id, action, resourceId, JSON.stringify(details ?? {})]);
+};
 export async function syncLicenseExpiry(sql: Sql, tenantId: string, now = Date.now()) {
+  // Una licencia con renovación automática acordada no vence: primero se renueva su período.
+  await renewDue(sql, systemAudit);
   const before = (await sql.query<LicenseRow>('SELECT * FROM licenses FOR UPDATE'))[0];
   if (!before || !before.approved_at || closedStates.includes(before.status)) return null;
   const tenant = (await sql.query<{ deleted_at: string | null }>('SELECT deleted_at FROM tenants'))[0];

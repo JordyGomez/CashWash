@@ -327,6 +327,11 @@ function Workspace({
   useEffect(() => {
     if (!navigating) visitedViews.current.add(view);
   }, [view, navigating]);
+  // Cada sección abre desde su inicio, también al cambiar de vista desde un formulario
+  // (por ejemplo, al crear una orden en Recepción). Se ejecuta tras renderizar la vista nueva.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [view]);
   const branches = useResource<Branch[]>(
     context.data && can(context.data, 'branches.read') ? '/branches' : null,
   );
@@ -365,10 +370,11 @@ function Workspace({
   }, [session, view, nav, startNavigation]);
   function go(next: View) {
     setMobileNav(false);
+    // Volver a pulsar la sección actual también la muestra desde el inicio.
+    if (next === view) window.scrollTo({ top: 0, behavior: 'auto' });
     if (visitedViews.current.has(next)) setView(next);
     else startNavigation(() => setView(next));
     setSelectedOrder(null);
-    window.scrollTo({ top: 0 });
   }
   const canSeeSubscription = nav.some((n) => n.key === 'settings');
   const supportSelf = session?.support?.mode === 'self';

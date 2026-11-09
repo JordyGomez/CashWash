@@ -1,6 +1,6 @@
 # Seguridad
 
-Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas de 15 a 128 caracteres, sesiones de ocho horas con 256 bits aleatorios y solo digest en base, revocación, validación estricta, SQL parametrizado, límites de petición y Helmet. Errores de login genéricos; no se registran cuerpos con contraseñas ni cabeceras de autorización.
+Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas de 8 a 1024 caracteres sin reglas de composición (15 como mínimo en cuentas de superadmin), definidas en `packages/shared/src/passwords.ts` y aplicadas igual en la web y la API, sesiones de ocho horas con 256 bits aleatorios y solo digest en base, revocación, validación estricta, SQL parametrizado, límites de petición y Helmet. Errores de login genéricos; no se registran cuerpos con contraseñas ni cabeceras de autorización.
 
 Las cuentas de empleados reciben contraseñas aleatorias individuales, se muestran una sola vez en respuesta no cacheable y deben cambiarse. El reset requiere permisos, alcance de sucursal y dominio del rol objetivo; revoca todas las sesiones.
 
@@ -18,7 +18,7 @@ Abrir `/superadmin/activar`, introducir el correo y código privado, añadir man
 
 ## Cuentas fundadoras del despliegue actual
 
-Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas tienen cambio de contraseña obligatorio. Su login no exige TOTP desde la decisión del propietario; el secreto sigue cifrado en la base. El cambio debe cumplir la política de 15 a 128 caracteres y revoca las sesiones existentes.
+Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas tienen cambio de contraseña obligatorio. Su login no exige TOTP desde la decisión del propietario; el secreto sigue cifrado en la base. El cambio debe tener entre 15 y 1024 caracteres y revoca las sesiones existentes.
 
 Los fundadores entran en `/superadmin` con su correo y contraseña; el login ya no pide código del autenticador. La clave TOTP correspondiente sigue en las variables privadas de Vercel (`CASHWASH_FOUNDER_TOTP_JORDY` o `CASHWASH_FOUNDER_TOTP_YORDI`). Esa clave no interviene en el login: sirve solo para registrar de nuevo el autenticador si se decide reactivar el segundo factor.
 
@@ -83,3 +83,7 @@ Decisión de los propietarios: un superadmin puede entrar al panel de cualquier 
 - El estado guardado se actualiza solo al entrar el cliente (`/v1/session/context`) o en el mantenimiento programado. El cambio queda en `audit_events` con actor del sistema («Sistema CashWash», `automatic: true`) y en la auditoría de plataforma (`license.auto_expired` / `license.auto_grace`).
 - Los correos de «vencida» y «activada» usan la misma cola segura de los recordatorios (sin duplicados, reintentos, idempotencia del proveedor) y se revalidan antes de enviarse. No contienen enlaces de pago ni tokens.
 - La pantalla de bloqueo es solo de interfaz: la protección real es la del servidor. En modo soporte no se muestra, pero las escrituras siguen bloqueadas igual.
+
+## Longitud de contraseñas
+
+La longitud la elige cada persona: mínimo 8 caracteres y máximo técnico de 1024, sin exigir mayúsculas, números ni símbolos, y admitiendo espacios y cualquier carácter Unicode. El máximo solo evita el abuso de recursos durante el hash; está muy por encima de cualquier frase legítima y la web lo aplica con el mismo valor que la API, así que ningún formulario recorta lo escrito. Argon2id procesa la contraseña completa, sin truncarla: una prueba comprueba que una frase de 1024 caracteres con el último carácter cambiado se rechaza. Las cuentas de superadmin mantienen 15 caracteres como mínimo, porque desde que se retiró el segundo factor su contraseña es el único factor de acceso a todas las licencias. Los hashes existentes no cambian: las contraseñas actuales siguen funcionando y la política nueva se aplica al registrarse o al cambiar la contraseña.

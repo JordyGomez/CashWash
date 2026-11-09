@@ -6,7 +6,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | --- | --- |
 | GET /health | Estado de conexión/esquema |
 | GET / | Branding y estado no configurado de integraciones |
-| POST /v1/auth/register | invitationCode, email, password (15–128), businessName, ownerName → tenantId, userId, branchId |
+| POST /v1/auth/register | invitationCode, email, password (8–1024), businessName, ownerName → tenantId, userId, branchId |
 | POST /v1/auth/login | email, password, code TOTP cuando aplica → token, expiresIn, mustChangePassword |
 | GET /v1/me | Identidad y alcance autenticados |
 | GET /v1/session/context | Usuario propio, empresa mínima, permisos, licencia y módulos efectivos; no-store |
@@ -30,7 +30,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 
 ## Ejemplo de registro local
 
-Obtener primero una invitación emitida por LosYordis para el correo del propietario. Enviar POST /v1/auth/register con invitationCode, el correo autorizado, una frase de paso de al menos 15 caracteres, businessName y ownerName. Sin invitación válida se devuelve 403 INVITATION_REQUIRED. Luego POST /v1/auth/login y utilizar el token devuelto en Authorization para consultar /v1/tenant y /v1/branches.
+Obtener primero una invitación emitida por LosYordis para el correo del propietario. Enviar POST /v1/auth/register con invitationCode, el correo autorizado, una contraseña o frase de paso de 8 a 1024 caracteres, businessName y ownerName. Sin invitación válida se devuelve 403 INVITATION_REQUIRED. Luego POST /v1/auth/login y utilizar el token devuelto en Authorization para consultar /v1/tenant y /v1/branches.
 
 No publicar contraseñas o tokens en capturas, comandos de shell compartidos o documentación. Los tests contienen ejemplos completos con datos efímeros. Los errores 401 requieren autenticación, 403 permisos/licencia, 404 recurso no disponible y 409 conflicto/configuración.
 
@@ -188,3 +188,11 @@ Superadmin, no-store y auditadas:
 - `GET /v1/platform/tenants/:id/license/history`: los cambios automáticos llegan con `actor_name: 'Sistema CashWash'` y `details.automatic: true`.
 - `POST /v1/platform/reminders/run` y el cron también vencen las licencias de empresas que no entraron (`summary.licensesUpdated`).
 - La cuenta de soporte recibe todos los permisos del propietario; `POST /v1/auth/password` y `POST /v1/terms/accept` siguen respondiendo 403 para ella.
+
+## Vigencia de licencias (migración 013, 0.14)
+
+- `POST /v1/platform/invitations`: `license.expiresAt` solo es obligatorio con `commercial.billingCycle` CUSTOM; los ciclos MONTHLY, QUARTERLY, SEMIANNUAL y ANNUAL calculan el vencimiento al activarse la empresa y no guardan fecha. `license.renewalMode` acepta MANUAL (predeterminado) o AUTOMATIC.
+- `PATCH /v1/platform/tenants/:id/license`: `expiresAt` es opcional; omitirlo conserva el vencimiento, salvo en la primera activación de un ciclo periódico, donde se calcula desde ese momento. Una licencia CUSTOM nunca activada responde 400 EXPIRES_AT_REQUIRED si falta la fecha. Acepta `renewalMode`. La respuesta incluye `activated_at`, `renewal_mode` y `paid_through`.
+- `POST /v1/platform/tenants/:id/license/extensions`: superadmin; `{version, days: 1–365, reason}`. Suma los días al vencimiento vigente o a hoy. 409 STALE_VERSION o LICENSE_CANCELLED.
+- `PATCH /v1/tenant` acepta `timezone` opcional; debe existir en PostgreSQL (`pg_timezone_names`), si no responde 400 INVALID_TIMEZONE.
+- `POST /v1/auth/password`: la nueva contraseña acepta de 8 a 1024 caracteres; en cuentas de superadmin, menos de 15 responde 400 PASSWORD_TOO_SHORT.
