@@ -2704,3 +2704,11 @@ dialog::backdrop {
     display: none;
   }
 }
+
+/* Paneles abiertos desde una lista: un margen para que el título no quede pegado al borde. */
+.revealed-panel {
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 16px);
+}
+.revealed-panel :is(h1, h2):focus {
+  outline: none;
+}

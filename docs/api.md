@@ -6,7 +6,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | --- | --- |
 | GET /health | Estado de conexión/esquema |
 | GET / | Branding y estado no configurado de integraciones |
-| POST /v1/auth/register | invitationCode, email, password (15–128), businessName, ownerName → tenantId, userId, branchId |
+| POST /v1/auth/register | invitationCode, email, password (8–1024), businessName, ownerName → tenantId, userId, branchId |
 | POST /v1/auth/login | email, password, code TOTP cuando aplica → token, expiresIn, mustChangePassword |
 | GET /v1/me | Identidad y alcance autenticados |
 | GET /v1/session/context | Usuario propio, empresa mínima, permisos, licencia y módulos efectivos; no-store |
@@ -30,7 +30,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 
 ## Ejemplo de registro local
 
-Obtener primero una invitación emitida por LosYordis para el correo del propietario. Enviar POST /v1/auth/register con invitationCode, el correo autorizado, una frase de paso de al menos 15 caracteres, businessName y ownerName. Sin invitación válida se devuelve 403 INVITATION_REQUIRED. Luego POST /v1/auth/login y utilizar el token devuelto en Authorization para consultar /v1/tenant y /v1/branches.
+Obtener primero una invitación emitida por LosYordis para el correo del propietario. Enviar POST /v1/auth/register con invitationCode, el correo autorizado, una contraseña o frase de paso de 8 a 1024 caracteres, businessName y ownerName. Sin invitación válida se devuelve 403 INVITATION_REQUIRED. Luego POST /v1/auth/login y utilizar el token devuelto en Authorization para consultar /v1/tenant y /v1/branches.
 
 No publicar contraseñas o tokens en capturas, comandos de shell compartidos o documentación. Los tests contienen ejemplos completos con datos efímeros. Los errores 401 requieren autenticación, 403 permisos/licencia, 404 recurso no disponible y 409 conflicto/configuración.
 
@@ -124,3 +124,21 @@ Las invitaciones de fundador se emiten por una herramienta privada del operador;
 `PATCH /v1/platform/tenants/:id/license` exige `version` positiva además de estado, expiresAt, límites, modules y reason. graceUntil es nullable. commercial es opcional: omitirlo conserva el contrato. La versión se obtiene del listado administrativo; se incrementa tras guardar. Un conflicto responde 409 STALE_VERSION y requiere volver a consultar. La aprobación y la auditoría de before/after se guardan en la misma transacción.
 
 `GET /v1/platform/tenants/:id/license/history?limit=20&cursor=uuid` es exclusivo de superadmin. Devuelve `{items,hasMore,nextCursor}` con id, action, actor_id, actor_name, created_at y details de aprobación/cambio. Máximo 50 por página, orden descendente por fecha e ID; un cursor ajeno a esa empresa se rechaza. No concede acceso a órdenes, pagos ni identidad de otros negocios.
+
+## Cobro manual de suscripciones
+
+Rutas exclusivas de superadmin, bajo el contexto explícito de la empresa. Todas son no-store.
+
+- `POST /v1/platform/tenants/:id/license/payments/preview`: `{version, periods?, periodEnd?}`. No escribe. Devuelve `{previousExpiresAt, periodStart, periodEnd, periods, statusAfter}`. Licencias MONTHLY o ANNUAL usan `periods` (1 a 24, por defecto 1) y rechazan `periodEnd`; las CUSTOM exigen `periodEnd` y rechazan `periods`.
+- `POST /v1/platform/tenants/:id/license/payments`: exige la cabecera `Idempotency-Key` (UUID) y `{version, amountMinor, currency: DOP|USD, method: TRANSFER|CASH|EXTERNAL_CARD|OTHER, reference?, note?, periods?|periodEnd?}`. Importe en centavos, de 1 a 99999999999; referencia hasta 120 caracteres y nota hasta 500. Responde 201 con `{payment, license}` y `Idempotent-Replayed: false`; repetir la misma solicitud responde 200 con `Idempotent-Replayed: true` sin cambiar la licencia; reutilizar la clave con otros datos responde 409 IDEMPOTENCY_CONFLICT.
+- `GET /v1/platform/tenants/:id/license/payments?limit=20&cursor=uuid`: `{items,hasMore,nextCursor}` del más reciente al más antiguo, con `recorded_by_name`.
+
+Errores específicos: 409 STALE_VERSION si la versión de la licencia cambió, 409 LICENSE_CANCELLED, 400 PERIOD_END_REQUIRED, PERIOD_END_NOT_ALLOWED, PERIOD_END_INVALID (no posterior al inicio) y PERIOD_TOO_LONG (más de 10 años). Un pago registrado agrega un evento `license.updated` al historial con `details.payment`.
+
+## Vigencia de licencias (migración 008)
+
+- `POST /v1/platform/invitations`: `license.expiresAt` solo es obligatorio con `commercial.billingCycle` CUSTOM; los ciclos MONTHLY, QUARTERLY, SEMIANNUAL y ANNUAL calculan el vencimiento al activarse la empresa y no guardan fecha. `license.renewalMode` acepta MANUAL (predeterminado) o AUTOMATIC.
+- `PATCH /v1/platform/tenants/:id/license`: `expiresAt` es opcional; omitirlo conserva el vencimiento, salvo en la primera activación de un ciclo periódico, donde se calcula desde ese momento. Una licencia CUSTOM nunca activada responde 400 EXPIRES_AT_REQUIRED si falta la fecha. Acepta `renewalMode`. La respuesta incluye `activated_at`, `renewal_mode` y `paid_through`.
+- `POST /v1/platform/tenants/:id/license/extensions`: superadmin; `{version, days: 1–365, reason}`. Suma los días al vencimiento vigente o a hoy. 409 STALE_VERSION o LICENSE_CANCELLED.
+- `PATCH /v1/tenant` acepta `timezone` opcional; debe existir en PostgreSQL (`pg_timezone_names`), si no responde 400 INVALID_TIMEZONE.
+- `POST /v1/auth/password`: la nueva contraseña acepta de 8 a 1024 caracteres; en cuentas de superadmin, menos de 15 responde 400 PASSWORD_TOO_SHORT.

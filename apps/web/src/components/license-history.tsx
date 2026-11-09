@@ -1,10 +1,13 @@
 'use client';
 import { useState } from 'react';
 import { useResource } from '../lib/client';
-import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import {
+  billingCycles, formatMoney, licensePrice, licenseStates, paymentMethods, renewalModes,
+  type CommercialLicense,
+} from '../lib/licenses';
 import type { Page } from '../lib/types';
 import { moduleNames } from '../lib/modules';
-import { Loading, Notice } from './ui';
+import { Loading, Notice, RevealPanel } from './ui';
 
 type Snapshot = Partial<CommercialLicense> & {
   status?: string;
@@ -13,6 +16,8 @@ type Snapshot = Partial<CommercialLicense> & {
   max_branches?: number;
   max_employees?: number;
   entitled_modules?: string[];
+  activated_at?: string | null;
+  renewal_mode?: string;
 };
 type Event = {
   id: string;
@@ -23,6 +28,14 @@ type Event = {
     reason?: string;
     before?: Snapshot;
     after?: Snapshot;
+    kind?: 'activation' | 'update' | 'extension' | 'automatic_renewal';
+    days?: number;
+    activatedAt?: string;
+    expiresAt?: string;
+    payment?: {
+      id: string; amountMinor: number; currency: string; method: string;
+      reference: string | null; periodStart: string; periodEnd: string;
+    };
     terms?: {
       status: string; expiresAt: string; maxBranches: number; maxEmployees: number; modules: string[];
       commercial?: { planName: string; billingCycle: string; priceMinor: number | null; currency: string };
@@ -41,6 +54,8 @@ function Conditions({ snapshot }: { snapshot: Snapshot }) {
       <div><dt>Vencimiento</dt><dd>{snapshot.expires_at ? date(snapshot.expires_at) : 'Sin registrar'}</dd></div>
       <div><dt>Fin de gracia</dt><dd>{snapshot.grace_until ? date(snapshot.grace_until) : 'Sin período de gracia'}</dd></div>
       <div><dt>Límites</dt><dd>{snapshot.max_branches ?? '—'} sucursal(es) · {snapshot.max_employees ?? '—'} persona(s)</dd></div>
+      {snapshot.renewal_mode && <div><dt>Renovación</dt><dd>{renewalModes[snapshot.renewal_mode] ?? snapshot.renewal_mode}</dd></div>}
+      {snapshot.activated_at && <div><dt>Activada el</dt><dd>{date(snapshot.activated_at)}</dd></div>}
       <div><dt>Módulos contratados</dt><dd>{snapshot.entitled_modules?.map((key) => moduleNames[key] ?? key).join(', ') ?? 'Sin registrar'}</dd></div>
     </dl>
   );
@@ -56,6 +71,21 @@ function approvedTerms(event: Event): Snapshot | undefined {
     currency: terms.commercial?.currency,
   };
 }
+/** Título del evento según lo que ocurrió: activación, pago, días, renovación o cambio de estado. */
+function title(event: Event) {
+  const { details } = event;
+  if (details.payment) return 'Pago registrado y licencia renovada';
+  if (event.action === 'license.approved' || details.kind === 'activation') return 'Licencia activada';
+  if (details.kind === 'extension') return 'Días adicionales concedidos';
+  if (details.kind === 'automatic_renewal') return 'Renovación automática';
+  const before = details.before?.status, after = details.after?.status;
+  if (after && after !== before) {
+    if (after === 'SUSPENDED') return 'Licencia suspendida';
+    if (after === 'CANCELLED') return 'Licencia cancelada';
+    if (before && ['SUSPENDED', 'CANCELLED', 'EXPIRED'].includes(before)) return 'Licencia reactivada';
+  }
+  return 'Condiciones actualizadas';
+}
 export function LicenseHistory({ company, onClose }: {
   company: { id: string; name: string }; onClose: () => void;
 }) {
@@ -64,7 +94,7 @@ export function LicenseHistory({ company, onClose }: {
   const events = useResource<Page<Event>>('/platform/tenants/' + company.id + '/license/history' +
     (cursor ? '?cursor=' + cursor : ''));
   return (
-    <section className="surface" aria-label={'Historial de licencia de ' + company.name}>
+    <RevealPanel label={'Historial de licencia de ' + company.name}>
       <h2>Historial de licencia de {company.name}</h2>
       <p>Autorizaciones y cambios registrados, con fecha de República Dominicana.</p>
       <button className="button secondary" onClick={onClose}>Cerrar historial</button>
@@ -73,8 +103,27 @@ export function LicenseHistory({ company, onClose }: {
         events.data?.items.map((event) => {
           const after = event.details.after ?? approvedTerms(event);
           return <article className="license-event" key={event.id}>
-            <h3>{event.action === 'license.approved' ? 'Licencia aprobada' : 'Condiciones actualizadas'}</h3>
+            <h3>
+              {title(event)}
+            </h3>
             <p>{date(event.created_at)} · {event.actor_name}</p>
+            {event.details.activatedAt && (
+              <p>
+                Activada el {date(event.details.activatedAt)}
+                {event.details.expiresAt && ' · vence el ' + date(event.details.expiresAt)}
+              </p>
+            )}
+            {event.details.kind === 'extension' && event.details.days && (
+              <p>{event.details.days === 1 ? '1 día concedido' : event.details.days + ' días concedidos'}</p>
+            )}
+            {event.details.payment && (
+              <p>
+                {formatMoney(event.details.payment.amountMinor, event.details.payment.currency)} ·{' '}
+                {paymentMethods[event.details.payment.method] ?? event.details.payment.method}
+                {event.details.payment.reference ? ' · Ref. ' + event.details.payment.reference : ''}
+                {' · '}cubre hasta {date(event.details.payment.periodEnd)}
+              </p>
+            )}
             <p>{event.details.reason ?? (event.action === 'license.approved' ? 'Activación mediante invitación autorizada.' : 'Motivo no registrado en este evento.')}</p>
             {after && <Conditions snapshot={after} />}
             {event.details.before && <details>
@@ -91,6 +140,6 @@ export function LicenseHistory({ company, onClose }: {
         onClick={() => { setPrevious([...previous, cursor]); setCursor(events.data!.nextCursor); }}>
         Cambios anteriores
       </button>
-    </section>
+    </RevealPanel>
   );
 }

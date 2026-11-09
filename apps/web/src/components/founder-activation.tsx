@@ -1,6 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { passwordPolicy } from '@cashwash/shared/passwords';
 import { Field, Notice } from './ui';
 
 export function FounderActivation() {
@@ -101,13 +102,13 @@ export function FounderActivation() {
                   Guarda esta clave en tu gestor seguro. No la compartas. La confirmación caduca en
                   10 minutos.
                 </p>
-                <Field label="Tu nueva contraseña" help="Al menos 15 caracteres.">
+                <Field label="Tu nueva contraseña" help={'Mínimo ' + passwordPolicy.platformMin + ' caracteres. Puedes usar una frase larga.'}>
                   <input
                     name="password"
                     type="password"
                     required
-                    minLength={15}
-                    maxLength={128}
+                    minLength={passwordPolicy.platformMin}
+                    maxLength={passwordPolicy.max}
                     autoComplete="new-password"
                   />
                 </Field>
@@ -116,8 +117,8 @@ export function FounderActivation() {
                     name="confirmPassword"
                     type="password"
                     required
-                    minLength={15}
-                    maxLength={128}
+                    minLength={passwordPolicy.platformMin}
+                    maxLength={passwordPolicy.max}
                     autoComplete="new-password"
                   />
                 </Field>

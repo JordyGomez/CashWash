@@ -23,3 +23,6 @@ GRANT SELECT, INSERT ON platform_audit_events TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON platform_audit_events FROM cashwash_runtime;
 GRANT SELECT, INSERT, UPDATE ON wash_bays TO cashwash_runtime;
 REVOKE DELETE, TRUNCATE ON wash_bays FROM cashwash_runtime;
+
+GRANT SELECT, INSERT ON subscription_payments TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON subscription_payments FROM cashwash_runtime;
