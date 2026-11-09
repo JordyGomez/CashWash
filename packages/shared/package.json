@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./operations": "./src/operations.ts",
-    "./modules": "./src/modules.ts"
+    "./modules": "./src/modules.ts",
+    "./passwords": "./src/passwords.ts"
   }
 }

@@ -14,7 +14,7 @@ Variables privadas obligatorias en Production:
 
 El despliegue actual conserva temporalmente Neon Free en `iad1`. El destino elegido es el Supabase de Yordi Lewis; falta identificar y configurar su proyecto antes de migrar datos y cambiar DATABASE_URL. Sus variables con prefijo `CASHWASH_DB_` corresponden al aprovisionamiento del proveedor; `DATABASE_URL` usa credenciales separadas de runtime. La conexión propietaria se usa únicamente para aplicar las migraciones y `runtime-grants.sql`, nunca como conexión de la API. No ejecutar migraciones durante el build ni cada invocación. Las variables de producción no se comparten con Preview: antes de desplegar un preview funcional, conectar una base independiente y configurar su propia clave MFA.
 
-Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=7`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
+Después de publicar, `GET /api/health` debe responder 200 con `status=ok` y `schemaVersion=8`; consulta PostgreSQL y devuelve 503 si falta configuración o el esquema no está preparado. Una página HTML que carga no basta para verificar la API.
 
 `npm run test:vercel`, después del build y con Docker, inicia Next.js con la API integrada y PostgreSQL efímero. Verifica salud real, registro, origen HTTPS de Preview, cookie Secure/HttpOnly, sesión y revocación sin publicar datos de prueba.
 
@@ -68,3 +68,7 @@ Preparar el build 0.8, aplicar la migración 006 y reaplicar runtime-grants.sql 
 ## Actualizar con la migración 007 (cobros manuales)
 
 La API se niega a arrancar si el esquema no coincide con su versión, así que el orden importa: aplicar la migración 007 con el migrador y reaplicar `runtime-grants.sql` con el propietario del esquema antes de activar el despliegue. Mantener `DATABASE_URL` y `MFA_ENCRYPTION_KEY`. Después, `/api/health` debe indicar `schemaVersion=7`. La migración solo añade la tabla `subscription_payments`; no modifica licencias ni contratos existentes. No migra a Supabase.
+
+## Actualizar con la migración 008 (vigencia de licencias)
+
+Aplicar las migraciones pendientes (007 y 008 si aún no se aplicó la 007) con el migrador y reaplicar `runtime-grants.sql` con el propietario del esquema antes de activar el despliegue; la API se niega a arrancar si el esquema no coincide. Después, `/api/health` debe indicar `schemaVersion=8`. La migración solo añade columnas y funciones y amplía los ciclos admitidos: no cambia vencimientos, estados, aprobaciones ni pagos. Asigna `activated_at` y `paid_through` a las licencias ya aprobadas a partir de la fecha de registro de cada empresa y de su vencimiento actual.

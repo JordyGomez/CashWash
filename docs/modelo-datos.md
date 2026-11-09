@@ -45,3 +45,7 @@ wash_bays es un recurso por empresa/sucursal con nombre único sin distinguir ma
 ## Cobros manuales de suscripción 007
 
 `subscription_payments` guarda cada cobro que LosYordis registra a mano: empresa, quién lo registró, importe en centavos (bigint), moneda DOP o USD, medio, referencia y nota opcionales, plan y período de cobro al momento del pago, períodos pagados, inicio y fin del período cubierto, clave de idempotencia y huella de la solicitud. Es única por empresa y clave, con RLS forzado, `SELECT` e `INSERT` para el rol de ejecución y un trigger que impide `UPDATE` y `DELETE`. El índice `(tenant_id, recorded_at DESC, id DESC)` sirve la lista paginada. No guarda datos de tarjeta.
+
+## Vigencia de licencias 008
+
+`licenses` añade `activated_at` (inicio real de uso), `renewal_mode` (MANUAL o AUTOMATIC) y `paid_through` (hasta dónde cubren la activación y los pagos). Los ciclos admitidos en `licenses` y `subscription_payments` son MONTHLY, QUARTERLY, SEMIANNUAL, ANNUAL y CUSTOM. Las funciones `license_cycle_months`, `license_period_end` y `license_next_end_after` calculan los períodos en la zona horaria indicada.

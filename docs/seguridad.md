@@ -1,6 +1,6 @@
 # Seguridad
 
-Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas de 15 a 128 caracteres, sesiones de ocho horas con 256 bits aleatorios y solo digest en base, revocación, validación estricta, SQL parametrizado, límites de petición y Helmet. Errores de login genéricos; no se registran cuerpos con contraseñas ni cabeceras de autorización.
+Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas de 8 a 1024 caracteres sin reglas de composición (15 como mínimo en cuentas de superadmin), definidas en `packages/shared/src/passwords.ts` y aplicadas igual en la web y la API, sesiones de ocho horas con 256 bits aleatorios y solo digest en base, revocación, validación estricta, SQL parametrizado, límites de petición y Helmet. Errores de login genéricos; no se registran cuerpos con contraseñas ni cabeceras de autorización.
 
 Las cuentas de empleados reciben contraseñas aleatorias individuales, se muestran una sola vez en respuesta no cacheable y deben cambiarse. El reset requiere permisos, alcance de sucursal y dominio del rol objetivo; revoca todas las sesiones.
 
@@ -18,7 +18,7 @@ Abrir `/superadmin/activar`, introducir el correo y código privado, añadir man
 
 ## Cuentas fundadoras del despliegue actual
 
-Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas tienen cambio de contraseña obligatorio. Su login no exige TOTP desde la decisión del propietario; el secreto sigue cifrado en la base. El cambio debe cumplir la política de 15 a 128 caracteres y revoca las sesiones existentes.
+Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas tienen cambio de contraseña obligatorio. Su login no exige TOTP desde la decisión del propietario; el secreto sigue cifrado en la base. El cambio debe tener entre 15 y 1024 caracteres y revoca las sesiones existentes.
 
 Los fundadores entran en `/superadmin` con su correo y contraseña; el login ya no pide código del autenticador. La clave TOTP correspondiente sigue en las variables privadas de Vercel (`CASHWASH_FOUNDER_TOTP_JORDY` o `CASHWASH_FOUNDER_TOTP_YORDI`). Esa clave no interviene en el login: sirve solo para registrar de nuevo el autenticador si se decide reactivar el segundo factor.
 
@@ -46,3 +46,7 @@ Backups cifrados y restauración probada, alta disponibilidad, monitoreo y sopor
 El dominio financiero aplica permisos separados para cobro, parcialidad, descuento, devolución, movimientos y reportes. Cada turno se limita al operador que lo abrió salvo cash.manage, sin ampliar sucursal. Las consultas financieras son no-store; recibos/snapshots/ledger y reembolsos no admiten UPDATE/DELETE del runtime. Un trigger impide asientos en turnos cerrados. El formulario de referencias no solicita PAN/PIN/CVV; no hay integración ni almacenamiento de credenciales bancarias.
 
 Las invitaciones comerciales reservan los correos fundadores, vinculan el correo del dueño y la licencia, y se entregan una sola vez en el panel autenticado. Los registros sin invitación se rechazan en la API aunque se llame directamente. Los eventos globales de emisión, revocación y activación tienen un registro append-only separado de la auditoría empresarial. Los endpoints `__test` existen únicamente en un proceso de pruebas aislado que escucha en loopback; no se registran en la aplicación ni en producción.
+
+## Longitud de contraseñas
+
+La longitud la elige cada persona: mínimo 8 caracteres y máximo técnico de 1024, sin exigir mayúsculas, números ni símbolos, y admitiendo espacios y cualquier carácter Unicode. El máximo solo evita el abuso de recursos durante el hash; está muy por encima de cualquier frase legítima y la web lo aplica con el mismo valor que la API, así que ningún formulario recorta lo escrito. Argon2id procesa la contraseña completa, sin truncarla: una prueba comprueba que una frase de 1024 caracteres con el último carácter cambiado se rechaza. Las cuentas de superadmin mantienen 15 caracteres como mínimo, porque desde que se retiró el segundo factor su contraseña es el único factor de acceso a todas las licencias. Los hashes existentes no cambian: las contraseñas actuales siguen funcionando y la política nueva se aplica al registrarse o al cambiar la contraseña.

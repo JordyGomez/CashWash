@@ -74,3 +74,9 @@ Migración 006 conserva ubicaciones antiguas e idempotencia; la capacidad inicia
 LosYordis registra en `/superadmin` los cobros de suscripción recibidos fuera del sistema y la licencia se renueva con un cálculo del servidor: pago con revisión previa, claves de idempotencia, versión de licencia, auditoría en el historial y un registro append-only aislado por empresa. El listado de empresas muestra los días para el vencimiento, filtra por vencimiento y ofrece un recordatorio listo para copiar. Esquema 7.
 
 Pendientes: cobro automático con un proveedor, recordatorios enviados desde el sistema (no hay correo ni WhatsApp), anulación de pagos, historial de pagos visible para el propietario, recibos imprimibles, catálogo reutilizable de planes y facturación fiscal.
+
+## Contraseñas flexibles, navegación y vigencia de licencias (migración 008)
+
+Contraseñas de 8 a 1024 caracteres sin reglas de composición, con la misma política en la web y la API y 15 como mínimo para superadmin. Los paneles de `/superadmin` se abren desde su inicio y cada cambio de sección vuelve arriba tras renderizar la vista nueva, también al crear una orden desde Recepción. Las licencias registran su activación real y calculan el vencimiento en la zona horaria del negocio, con ciclos mensual, trimestral, semestral y anual, renovación manual o automática sin duplicados, días adicionales concedidos por el superadmin, zona horaria editable e historial por tipo de evento. Esquema 8.
+
+Pendientes: avisos enviados desde el sistema antes del vencimiento, historial de pagos visible para el propietario, recibos imprimibles y facturación fiscal.

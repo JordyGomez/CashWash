@@ -5,7 +5,10 @@ import { washStates, type WashState } from '@cashwash/shared/operations';
 import { api, can, stateNames, useResource } from '../lib/client';
 import type { Branch, Session } from '../lib/types';
 import { moduleNames } from '../lib/modules';
-import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import {
+  billingCycles, businessTimeZones, formatDateTime, licensePrice, licenseStates, renewalModes,
+  type CommercialLicense,
+} from '../lib/licenses';
 import { Field, Icon, Loading, Notice, SectionHeading } from './ui';
 
 const permissionNames: Record<Permission, string> = {
@@ -46,6 +49,7 @@ type SettingsData = {
   license: CommercialLicense & {
     max_branches: number; max_employees: number; status: string;
     expires_at: string; grace_until: string | null; approved: boolean;
+    activated_at: string | null; renewal_mode: string;
   };
 };
 export function Settings({
@@ -98,10 +102,12 @@ export function Settings({
             <dl className="detail-list">
               <div><dt>Estado</dt><dd>{details.data.license.approved ? licenseStates[details.data.license.status] : 'Pendiente de aprobación por LosYordis'}</dd></div>
               <div><dt>Plan</dt><dd>{details.data.license.plan_name}</dd></div>
-              <div><dt>Período</dt><dd>{billingCycles[details.data.license.billing_cycle]}</dd></div>
+              <div><dt>Período contratado</dt><dd>{billingCycles[details.data.license.billing_cycle]}</dd></div>
               <div><dt>Precio acordado</dt><dd>{licensePrice(details.data.license)}</dd></div>
-              <div><dt>Vencimiento</dt><dd>{new Date(details.data.license.expires_at).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>
-              {details.data.license.grace_until && <div><dt>Fin de gracia</dt><dd>{new Date(details.data.license.grace_until).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
+              <div><dt>Activada el</dt><dd>{details.data.license.activated_at ? formatDateTime(details.data.license.activated_at, details.data.tenant.timezone) : 'Pendiente de activación'}</dd></div>
+              <div><dt>Vencimiento</dt><dd>{formatDateTime(details.data.license.expires_at, details.data.tenant.timezone)}</dd></div>
+              <div><dt>Renovación</dt><dd>{renewalModes[details.data.license.renewal_mode] ?? details.data.license.renewal_mode}</dd></div>
+              {details.data.license.grace_until && <div><dt>Fin de gracia</dt><dd>{formatDateTime(details.data.license.grace_until, details.data.tenant.timezone)}</dd></div>}
               <div><dt>Límites contratados</dt><dd>{details.data.license.max_branches} sucursal(es) · {details.data.license.max_employees} persona(s), incluido el dueño</dd></div>
             </dl>
             <p className="help">LosYordis autoriza las renovaciones y los cambios de plan.</p>
@@ -119,6 +125,7 @@ export function Settings({
                   legalName: String(d.get('legalName') ?? '').trim() || null,
                   rnc: String(d.get('rnc') ?? '').trim() || null,
                   primaryColor: d.get('primaryColor'),
+                  timezone: d.get('timezone'),
                   version: details.data!.tenant.version,
                 });
               }}
@@ -156,6 +163,16 @@ export function Settings({
                     />
                   </Field>
                 </div>
+                <Field
+                  label="Zona horaria del negocio"
+                  help="Se usa para calcular los vencimientos de la licencia y mostrar fechas."
+                >
+                  <select name="timezone" defaultValue={details.data.tenant.timezone}>
+                    {[...new Set([details.data.tenant.timezone, ...businessTimeZones])].map((zone) => (
+                      <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>
+                    ))}
+                  </select>
+                </Field>
                 <button className="button primary" disabled={busy}>
                   Guardar identidad
                 </button>

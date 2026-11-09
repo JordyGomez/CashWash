@@ -25,7 +25,7 @@ const read = new RegExp(
   'i',
 );
 const post = new RegExp(
-  '^(platform/invitations(/' + objectId + '/revoke)?|platform/tenants/' + objectId + '/license/payments(/preview)?|auth/register|auth/password|branches|roles|employees(/' +
+  '^(platform/invitations(/' + objectId + '/revoke)?|platform/tenants/' + objectId + '/license/(payments(/preview)?|extensions)|auth/register|auth/password|branches|roles|employees(/' +
     objectId +
     '/reset-password)?|customers|vehicles|services|bays|orders(/quote)?|cash/(registers|sessions(/' +
     objectId +

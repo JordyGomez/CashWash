@@ -1,9 +1,9 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, useResource } from '../lib/client';
-import { billingCycles, formatMoney, licensePrice, paymentMethods } from '../lib/licenses';
+import { billingCycles, formatMoney, licensePrice, paidPeriodLabels, paymentMethods } from '../lib/licenses';
 import type { Page } from '../lib/types';
-import { Field, Loading, Notice } from './ui';
+import { Field, Loading, Notice, RevealPanel } from './ui';
 
 type License = {
   version: number;
@@ -120,7 +120,7 @@ export function PaymentForm({
     }
   }
   return (
-    <section className="surface narrow" aria-label={'Registrar pago de ' + company.name}>
+    <RevealPanel className="surface narrow" label={'Registrar pago de ' + company.name}>
       <h2>Registrar pago de {company.name}</h2>
       <p>
         {license.plan_name} · {billingCycles[license.billing_cycle]} · {licensePrice(license)} ·
@@ -189,8 +189,8 @@ export function PaymentForm({
               </Field>
             ) : (
               <Field
-                label={license.billing_cycle === 'ANNUAL' ? 'Años pagados' : 'Meses pagados'}
-                help="El vencimiento se extiende desde la fecha actual de vencimiento, o desde hoy si ya venció."
+                label={paidPeriodLabels[license.billing_cycle] ?? 'Períodos pagados'}
+                help="Se extiende desde el vencimiento actual, o desde hoy si ya venció. Con renovación automática, cubre primero lo ya renovado sin pagar."
               >
                 <input
                   type="number" min={1} max={24} step={1} required
@@ -208,7 +208,7 @@ export function PaymentForm({
           </fieldset>
         </form>
       )}
-    </section>
+    </RevealPanel>
   );
 }
 
@@ -226,7 +226,7 @@ export function PaymentList({
     '/platform/tenants/' + company.id + '/license/payments' + (cursor ? '?cursor=' + cursor : ''),
   );
   return (
-    <section className="surface" aria-label={'Pagos de ' + company.name}>
+    <RevealPanel label={'Pagos de ' + company.name}>
       <h2>Pagos de {company.name}</h2>
       <p>Cobros registrados a mano, del más reciente al más antiguo. No son comprobantes fiscales.</p>
       <button className="button secondary" onClick={onClose}>Cerrar pagos</button>
@@ -272,6 +272,6 @@ export function PaymentList({
       >
         Pagos anteriores
       </button>
-    </section>
+    </RevealPanel>
   );
 }

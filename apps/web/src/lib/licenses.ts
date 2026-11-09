@@ -4,8 +4,28 @@ export const licenseStates: Record<string, string> = {
   CANCELLED: 'Cancelada', EXPIRED: 'Vencida',
 };
 export const billingCycles: Record<string, string> = {
-  MONTHLY: 'Mensual', ANNUAL: 'Anual', CUSTOM: 'Personalizado',
+  MONTHLY: 'Mensual', QUARTERLY: 'Trimestral', SEMIANNUAL: 'Semestral', ANNUAL: 'Anual',
+  CUSTOM: 'Personalizado',
 };
+/** Ciclos cuyo vencimiento se calcula; CUSTOM usa una fecha explícita. */
+export const isPeriodic = (cycle: string) => cycle !== 'CUSTOM';
+/** Etiqueta del campo de períodos pagados según el ciclo. */
+export const paidPeriodLabels: Record<string, string> = {
+  MONTHLY: 'Meses pagados', QUARTERLY: 'Trimestres pagados',
+  SEMIANNUAL: 'Semestres pagados', ANNUAL: 'Años pagados',
+};
+export const renewalModes: Record<string, string> = {
+  MANUAL: 'Manual: se renueva al registrar el pago',
+  AUTOMATIC: 'Automática: se renueva sola al terminar el período',
+};
+/** Zonas horarias ofrecidas; cualquier otra válida en el servidor también se conserva. */
+export const businessTimeZones = [
+  'America/Santo_Domingo', 'America/Puerto_Rico', 'America/New_York', 'America/Panama',
+  'America/Bogota', 'America/Mexico_City', 'America/Caracas', 'America/Lima',
+  'America/Guatemala', 'Europe/Madrid', 'UTC',
+];
+export const formatDateTime = (value: string, timeZone = 'America/Santo_Domingo') =>
+  new Date(value).toLocaleString('es-DO', { timeZone });
 export const paymentMethods: Record<string, string> = {
   TRANSFER: 'Transferencia bancaria', CASH: 'Efectivo',
   EXTERNAL_CARD: 'Tarjeta cobrada por otro canal', OTHER: 'Otro medio',

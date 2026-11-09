@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Audit, User } from './context.js';
 import type { Database, Sql } from './database.js';
 import { HttpError, requireValue } from './errors.js';
+import { renewDue } from './license-periods.js';
 
 // Cobros manuales: LosYordis registra lo que recibe fuera del sistema y la licencia se renueva.
 // No hay proveedor de pagos, webhooks ni datos de tarjeta; el registro es interno y append-only.
@@ -34,7 +35,7 @@ const listSchema = z.object({
 
 type License = Record<string, unknown> & {
   version: number; status: string; expires_at: Date | string;
-  billing_cycle: 'MONTHLY' | 'ANNUAL' | 'CUSTOM'; plan_name: string;
+  billing_cycle: string; plan_name: string; renewal_mode: string; paid_through: Date | string | null;
 };
 type Payment = {
   id: string; recorded_by: string; recorded_at: Date | string; amount_minor: number;
@@ -71,7 +72,9 @@ export function registerSubscriptionPayments(
       throw new HttpError(409, 'LICENSE_CANCELLED', 'La licencia está cancelada. Reactívala desde Gestionar licencia antes de registrar un pago.');
   }
   // La nueva vigencia se calcula en el servidor: desde el vencimiento actual si aún no pasó, o
-  // desde hoy si ya venció. Los meses se suman en la zona horaria del negocio.
+  // desde hoy si ya venció. Con renovación automática, el pago cubre primero los períodos que ya se
+  // renovaron sin pagar (desde paid_through), para no extender dos veces el mismo período. Los meses
+  // se suman en la zona horaria del negocio.
   async function period(sql: Sql, license: License, input: { periods?: number; periodEnd?: string }) {
     const custom = license.billing_cycle === 'CUSTOM';
     if (custom && (input.periods !== undefined || !input.periodEnd))
@@ -79,14 +82,15 @@ export function registerSubscriptionPayments(
     if (!custom && input.periodEnd !== undefined)
       throw new HttpError(400, 'PERIOD_END_NOT_ALLOWED', 'Esta licencia se renueva por períodos; indica cuántos pagó');
     const periods = custom ? 1 : (input.periods ?? 1);
-    const months = custom ? null : periods * (license.billing_cycle === 'ANNUAL' ? 12 : 1);
     const row = (await sql.query<{ period_start: Date | string; period_end: Date | string }>(
-      `WITH base AS (SELECT greatest(now(), $1::timestamptz) AS start, (SELECT timezone FROM tenants) AS tz)
+      `WITH base AS (SELECT CASE WHEN $5='AUTOMATIC' AND $6::timestamptz IS NOT NULL AND $6::timestamptz<$1::timestamptz
+                                 THEN $6::timestamptz ELSE greatest(now(), $1::timestamptz) END AS start,
+                            (SELECT timezone FROM tenants) AS tz)
        SELECT start AS period_start,
-         CASE WHEN $2::int IS NULL THEN $3::timestamptz
-              ELSE ((start AT TIME ZONE tz) + make_interval(months => $2::int)) AT TIME ZONE tz END AS period_end
+         CASE WHEN $2::int IS NULL THEN $3::timestamptz ELSE license_period_end(start,$4,$2::int,tz) END AS period_end
        FROM base`,
-      [license.expires_at, months, input.periodEnd ?? null],
+      [license.expires_at, custom ? null : periods, input.periodEnd ?? null, license.billing_cycle,
+        license.renewal_mode, license.paid_through],
     ))[0]!;
     const start = new Date(row.period_start), end = new Date(row.period_end);
     if (end.getTime() <= start.getTime())
@@ -100,6 +104,7 @@ export function registerSubscriptionPayments(
     await admin(request);
     const tenantId = tenantOf(request), body = previewSchema.parse(request.body);
     const result = await db.tx(async (sql) => {
+      await renewDue(sql, audit);
       const license = requireValue((await sql.query<License>('SELECT * FROM licenses'))[0]);
       assertRenewable(license, body.version);
       const p = await period(sql, license, body);
@@ -118,6 +123,7 @@ export function registerSubscriptionPayments(
     const hash = createHash('sha256').update(canonical({ ...body, actorId: user.id })).digest('hex');
     let replayed = false;
     const result = await db.tx(async (sql) => {
+      await renewDue(sql, audit);
       const license = requireValue((await sql.query<License>('SELECT * FROM licenses FOR UPDATE'))[0]);
       // La repetición se resuelve antes de la versión: tras renovar, la versión ya avanzó.
       const existing = (await sql.query<Payment & { request_hash: string }>(
@@ -141,7 +147,8 @@ export function registerSubscriptionPayments(
           p.periods, p.start.toISOString(), p.end.toISOString(), key, hash],
       ))[0]!;
       const after = (await sql.query(
-        `UPDATE licenses SET status='ACTIVE',expires_at=$1,grace_until=NULL,approved_at=now(),approved_by=$2,
+        `UPDATE licenses SET status='ACTIVE',expires_at=greatest(expires_at,$1::timestamptz),paid_through=$1,
+           grace_until=NULL,approved_at=now(),approved_by=$2,activated_at=COALESCE(activated_at,now()),
            updated_at=now(),version=version+1 RETURNING *`,
         [p.end.toISOString(), user.id],
       ))[0];
@@ -166,6 +173,7 @@ export function registerSubscriptionPayments(
     await admin(request);
     const tenantId = tenantOf(request), query = listSchema.parse(request.query);
     const result = await db.tx(async (sql) => {
+      await renewDue(sql, audit);
       requireValue((await sql.query('SELECT tenant_id FROM licenses'))[0]);
       // El cursor y los pagos se resuelven dentro del tenant explícito.
       if (query.cursor)
