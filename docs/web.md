@@ -10,7 +10,7 @@ WEB_ORIGIN es el origen exacto esperado en las escrituras del navegador; en loca
 
 ## Uso
 
-1. Activar la empresa con una invitación privada y licencia concedida por LosYordis, datos propios y una frase de paso de 15 caracteres o más. Se crea su sucursal principal; no hay registro abierto ni prueba automática.
+1. Activar la empresa con una invitación privada y licencia concedida por LosYordis, datos propios y una contraseña o frase de paso de al menos 8 caracteres. Se crea su sucursal principal; no hay registro abierto ni prueba automática.
 2. En Servicios, crear tarifas por categoría. En Equipo, crear los accesos necesarios; guardar la contraseña inicial en un canal privado. El empleado debe cambiarla al entrar por primera vez.
 3. En Recepción, buscar una placa o recibir sin placa, elegir categoría y servicios, añadir contacto registrado si existe y recibir. El servidor determina los precios y controla duplicados.
 4. En Operación, consultar las órdenes, asignar una persona, registrar etapas y marcar listo/entregado. El detalle muestra historial y conflictos de versión. La entrega no registra un pago.

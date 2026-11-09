@@ -1,9 +1,14 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, useResource } from '../lib/client';
-import { billingCycles, licensePrice, licenseStates, type CommercialLicense } from '../lib/licenses';
+import {
+  billingCycles, expiryStatus, formatDateTime, isPeriodic, licensePrice, licenseStates,
+  matchesExpiry, reminderText, renewalModes, type CommercialLicense, type ExpiryFilter,
+} from '../lib/licenses';
+import { ExtensionForm } from './license-extension';
 import { LicenseHistory } from './license-history';
-import { Field, Loading, Notice } from './ui';
+import { PaymentForm, PaymentList } from './subscription-payments';
+import { Field, Loading, Notice, RevealPanel } from './ui';
 
 type Terms = CommercialLicense & {
   version: number;
@@ -14,6 +19,9 @@ type Terms = CommercialLicense & {
   max_employees: number;
   entitled_modules: string[];
   approved_at: string | null;
+  activated_at: string | null;
+  renewal_mode: string;
+  paid_through: string | null;
 };
 type Company = { id: string; name: string; license: Terms };
 type Invite = {
@@ -29,13 +37,15 @@ const dateInput = (value?: string | null) => {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 function LicenseFields({ license, invite = false }: { license?: Terms; invite?: boolean }) {
+  const [cycle, setCycle] = useState(license?.billing_cycle ?? 'MONTHLY');
+  const periodic = isPeriodic(cycle);
   return (
     <>
       <Field label="Nombre del plan">
         <input name="planName" defaultValue={license?.plan_name ?? 'Personalizado'} maxLength={80} required />
       </Field>
       <Field label="Período contratado">
-        <select name="billingCycle" defaultValue={license?.billing_cycle ?? 'CUSTOM'}>
+        <select name="billingCycle" value={cycle} onChange={(event) => setCycle(event.target.value)}>
           {Object.entries(billingCycles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </Field>
@@ -49,7 +59,7 @@ function LicenseFields({ license, invite = false }: { license?: Terms; invite?: 
           <option value="USD">Dólares estadounidenses (USD)</option>
         </select>
       </Field>
-      <p className="help">Deja el precio vacío si aún no se ha acordado. El vencimiento se establece por separado al autorizar o renovar.</p>
+      <p className="help">Deja el precio vacío si aún no se ha acordado.</p>
       <Field label="Estado de licencia">
         <select name="status" defaultValue={license?.status ?? 'ACTIVE'}>
           {(invite
@@ -60,13 +70,35 @@ function LicenseFields({ license, invite = false }: { license?: Terms; invite?: 
           ))}
         </select>
       </Field>
-      <Field label="Vencimiento de licencia">
-        <input
-          name="expiresAt"
-          type="datetime-local"
-          defaultValue={dateInput(license?.expires_at)}
-          required
-        />
+      {invite && periodic ? (
+        <p className="help">
+          El vencimiento se calcula al activarse la empresa: un período{' '}
+          {billingCycles[cycle]?.toLowerCase()} desde la fecha y hora en que el dueño activa su
+          cuenta. La licencia no consume días mientras la invitación espera.
+        </p>
+      ) : (
+        <Field
+          label="Vencimiento de licencia"
+          help={
+            invite
+              ? undefined
+              : 'Cámbialo solo para corregir la vigencia. El cambio queda en el historial.'
+          }
+        >
+          <input
+            name="expiresAt"
+            type="datetime-local"
+            defaultValue={dateInput(license?.expires_at)}
+            required={invite || (!license?.activated_at && !periodic)}
+          />
+        </Field>
+      )}
+      <Field label="Renovación">
+        <select name="renewalMode" defaultValue={license?.renewal_mode ?? 'MANUAL'}>
+          {Object.entries(renewalModes).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
       </Field>
       {!invite && (
         <Field label="Fin del período de gracia (opcional)">
@@ -115,9 +147,13 @@ function LicenseFields({ license, invite = false }: { license?: Terms; invite?: 
   );
 }
 function terms(data: FormData, license?: Terms) {
+  // Solo se envía el vencimiento si se escribió o se cambió: así guardar otros datos no lo altera.
+  const expiry = String(data.get('expiresAt') ?? '');
+  const changed = expiry !== '' && expiry !== dateInput(license?.expires_at);
   return {
     status: String(data.get('status')),
-    expiresAt: new Date(String(data.get('expiresAt'))).toISOString(),
+    ...(changed ? { expiresAt: new Date(expiry).toISOString() } : {}),
+    renewalMode: String(data.get('renewalMode')),
     maxBranches: Number(data.get('maxBranches')),
     maxEmployees: Number(data.get('maxEmployees')),
     commercial: {
@@ -145,6 +181,29 @@ export function PlatformAdmin() {
     [creating, setCreating] = useState(false);
   const [auditing, setAuditing] = useState<Company | null>(null),
     [auditRevision, setAuditRevision] = useState(0);
+  const [paying, setPaying] = useState<Company | null>(null),
+    [viewingPayments, setViewingPayments] = useState<Company | null>(null),
+    [paymentsRevision, setPaymentsRevision] = useState(0),
+    [extending, setExtending] = useState<Company | null>(null),
+    [filter, setFilter] = useState<ExpiryFilter>('all');
+  // Un solo panel de trabajo abierto a la vez; cada uno se muestra desde su inicio.
+  function openPanel(panel: 'license' | 'pay' | 'payments' | 'extend' | 'none', company?: Company) {
+    setSelected(panel === 'license' ? (company ?? null) : null);
+    setPaying(panel === 'pay' ? (company ?? null) : null);
+    setViewingPayments(panel === 'payments' ? (company ?? null) : null);
+    setExtending(panel === 'extend' ? (company ?? null) : null);
+    if (panel !== 'none') setAuditing(null);
+    setCreating(false);
+    setIssued(null);
+  }
+  async function copyReminder(company: Company) {
+    try {
+      await navigator.clipboard.writeText(reminderText(company.name, company.license));
+      setSaved('Recordatorio de ' + company.name + ' copiado. Envíalo por el canal que uses con el cliente.');
+    } catch {
+      setError('No se pudo copiar el recordatorio. Inténtalo de nuevo.');
+    }
+  }
   const [issued, setIssued] = useState<{ email: string; invitationCode: string } | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -208,6 +267,7 @@ export function PlatformAdmin() {
       setBusy(false);
     }
   }
+  const visible = companies.data?.items.filter((company) => matchesExpiry(company.license, filter)) ?? [];
   return (
     <section className="surface platform-admin">
       <p className="eyebrow">LOSYORDIS · SUPERADMIN</p>
@@ -215,6 +275,8 @@ export function PlatformAdmin() {
       <p className="muted">
         Los accesos se conceden por invitación con licencia. Las pruebas requieren autorización
         expresa. Activar una licencia registra tu aprobación; no confirma un cobro bancario.
+        Los cobros se registran a mano: recibes el pago fuera del sistema y lo anotas aquí para
+        renovar la licencia.
       </p>
       <Notice>{error || companies.error || invites.error}</Notice>
       <Notice kind="success">{saved}</Notice>
@@ -222,15 +284,14 @@ export function PlatformAdmin() {
         className="button primary"
         disabled={busy}
         onClick={() => {
-          setSelected(null);
+          openPanel('none');
           setCreating(true);
-          setIssued(null);
         }}
       >
         Invitar empresa con licencia
       </button>
       {issued && (
-        <section className="surface narrow">
+        <RevealPanel className="surface narrow" label="Invitación emitida">
           <h2>Entrega la invitación de forma privada</h2>
           <p>Correo autorizado: {issued.email}. Caduca en 48 horas y se usa una sola vez.</p>
           <Field label="Código de invitación generado">
@@ -253,10 +314,14 @@ export function PlatformAdmin() {
           <button className="button secondary" onClick={() => setIssued(null)}>
             Ya guardé el código
           </button>
-        </section>
+        </RevealPanel>
       )}
       {(creating || selected) && (
-        <section className="surface narrow">
+        <RevealPanel
+          key={creating ? 'new' : selected!.id}
+          className="surface narrow"
+          label={creating ? 'Asignar licencia e invitación' : 'Licencia de ' + selected!.name}
+        >
           <h2>{creating ? 'Asignar licencia e invitación' : 'Licencia de ' + selected!.name}</h2>
           <form key={creating ? 'new' : selected!.id} onSubmit={submit}>
             <fieldset disabled={busy}>
@@ -285,37 +350,115 @@ export function PlatformAdmin() {
               </button>
             </fieldset>
           </form>
-        </section>
+        </RevealPanel>
       )}
       {auditing && <LicenseHistory key={auditing.id + ':' + auditRevision} company={auditing} onClose={() => setAuditing(null)} />}
+      {extending && (
+        <ExtensionForm
+          key={extending.id + ':' + extending.license.version}
+          company={extending}
+          onClose={() => setExtending(null)}
+          onStale={() => {
+            setExtending(null);
+            companies.refresh();
+          }}
+          onDone={(message) => {
+            setExtending(null);
+            companies.refresh();
+            setAuditRevision((value) => value + 1);
+            setSaved(message);
+          }}
+        />
+      )}
+      {paying && (
+        <PaymentForm
+          key={paying.id + ':' + paying.license.version}
+          company={paying}
+          onClose={() => setPaying(null)}
+          onStale={() => {
+            setPaying(null);
+            companies.refresh();
+          }}
+          onRecorded={(message) => {
+            setPaying(null);
+            companies.refresh();
+            setAuditRevision((value) => value + 1);
+            setPaymentsRevision((value) => value + 1);
+            setSaved(message);
+          }}
+        />
+      )}
+      {viewingPayments && (
+        <PaymentList
+          key={viewingPayments.id + ':' + paymentsRevision}
+          company={viewingPayments}
+          onClose={() => setViewingPayments(null)}
+        />
+      )}
       <h2>Empresas registradas</h2>
       {companies.loading && <Loading />}
+      <Field label="Mostrar empresas" help="El filtro aplica a las empresas de esta página.">
+        <select value={filter} onChange={(event) => setFilter(event.target.value as ExpiryFilter)}>
+          <option value="all">Todas</option>
+          <option value="soon">Vencen en 30 días o menos</option>
+          <option value="overdue">Vencidas o en gracia</option>
+          <option value="pending">Pendientes de activación</option>
+        </select>
+      </Field>
       {companies.data?.items.length === 0 && <p>No hay empresas en esta página.</p>}
-      {companies.data?.items.map((company) => (
+      {companies.data && companies.data.items.length > 0 && visible.length === 0 && (
+        <p>Ninguna empresa de esta página coincide con el filtro.</p>
+      )}
+      {visible.map((company) => (
         <section className="surface" key={company.id}>
           <h3>{company.name}</h3>
           <p>
             {company.license.approved_at
               ? licenseStates[company.license.status]
               : 'Pendiente de activación por LosYordis'}{' '}
-            · Vence:{' '}
-            {new Date(company.license.expires_at).toLocaleString('es-DO', {
-              timeZone: 'America/Santo_Domingo',
-            })}
+            · Vence: {formatDateTime(company.license.expires_at)}
+            {company.license.approved_at && <> · {expiryStatus(company.license).text}</>}
           </p>
-          <p>{company.license.plan_name} · {billingCycles[company.license.billing_cycle]} · {licensePrice(company.license)}</p>
+          <p>
+            {company.license.plan_name} · {billingCycles[company.license.billing_cycle]} ·{' '}
+            {licensePrice(company.license)} · Renovación{' '}
+            {company.license.renewal_mode === 'AUTOMATIC' ? 'automática' : 'manual'}
+          </p>
+          <p className="help">
+            {company.license.activated_at
+              ? 'Activada el ' + formatDateTime(company.license.activated_at)
+              : 'Sin activar: el período empieza al aprobarse'}
+            {company.license.renewal_mode === 'AUTOMATIC' && company.license.paid_through &&
+              new Date(company.license.paid_through) < new Date(company.license.expires_at) &&
+              ' · Renovada automáticamente; pagada hasta el ' + formatDateTime(company.license.paid_through)}
+          </p>
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={() => openPanel('license', company)}
+          >
+            Gestionar licencia de {company.name}
+          </button>
+          <button className="button primary" disabled={busy} onClick={() => openPanel('pay', company)}>
+            Registrar pago de {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('extend', company)}>
+            Conceder días a {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => openPanel('payments', company)}>
+            Ver pagos de {company.name}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={() => void copyReminder(company)}>
+            Copiar recordatorio de {company.name}
+          </button>
           <button
             className="button secondary"
             disabled={busy}
             onClick={() => {
-              setSelected(company);
-              setCreating(false);
-              setIssued(null);
+              openPanel('none');
+              setAuditing(company);
             }}
           >
-            Gestionar licencia de {company.name}
-          </button>
-          <button className="button secondary" disabled={busy} onClick={() => setAuditing(company)}>
             Ver historial de {company.name}
           </button>
         </section>
