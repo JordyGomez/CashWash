@@ -19,7 +19,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Ramas y PR al 2026-11-08**
 | Rama | Origen | Estado |
 | --- | --- | --- |
-| `main` | — | Hasta `0394193`. Producción ejecuta 0.13 (rama del PR #2, `5524443`) con la base en el esquema 12 desde el 2026-11-08 |
+| `main` | — | Hasta `0394193`. Producción ejecuta 0.14 (rama del PR #2, `57d526a`) con la base en el esquema 13 desde el 2026-11-09 |
 | `claude/security-zod-founders-version` | Sesión de Claude `01Hio38…`; PR JordyGomez/CashWash#1 abierto por `yordilewis` | Abierto. Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar sus commits |
 | `claude/cobro-manual-suscripciones` | Misma sesión `01Hio38…`; sin PR | Integrado por merge en `claude/clever-cannon-mvy4bf` sin modificar su commit |
 | `claude/superadmin-sin-mfa` | Misma sesión | Ya contenida en `main` |
@@ -41,6 +41,20 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 - Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-09 08:05 UTC — Claude de Yordi Gómez — caída de producción y 0.14
+
+**Para el Claude de Yordi Lewis, importante:** producción ya no corre `main` desde el 2026-11-08: corre la rama del PR #2 y su base (Neon) va por el esquema 13. Un build con `schemaVersion` menor se niega a arrancar y la web muestra «No podemos conectar con el servicio».
+
+- **Qué pasó:** a las 07:34 UTC se creó un despliegue de producción con `claude/security-zod-founders-version` (`7512da7`, app 0.8.0, esquema 8) sobre la base en el esquema 12. La API no arrancó por la protección de esquema; la base no se tocó.
+- **Arreglo:** se volvió a 0.13 (`dpl_F6wkKQJThr47oFwxxRjXQsbTyGSe`) y se integró `main` (PR #3: contraseñas, paneles, vigencia desde la activación) en la rama del PR #2.
+- **Migración:** la `008_license_periods.sql` del PR #3 se renumeró a **013** porque 008–012 ya existían en producción, y su backfill omite empresas eliminadas.
+- **Encaje de los dos modelos:** la renovación automática se aplica antes del vencimiento automático de 0.13, así que una licencia AUTOMATIC continúa en lugar de bloquearse.
+- **Publicación 0.14** (autorizada por Yordi Gómez: «tienes permiso pa to»):
+  - copia previa (esquema 12);
+  - despliegue `dpl_7oECJwQuKsZp7pXpS2wTQ9x3fTW7` (`57d526a`) y `apps/api/sql/actualizar-produccion-0.14.sql`;
+  - verificado `/api/health` → 0.14.0 / esquema 13, mismas filas (2 empresas, 6 cuentas).
+- **Para que no se repita:** el PR #2 se fusiona en `main`, así `main` vuelve a coincidir con producción. Trabajar siempre desde `main` actualizado, numerar migraciones nuevas desde **014** y no promover a producción builds de ramas sin integrar.
 
 ### 2026-11-08 23:15 UTC — Claude de Yordi Gómez — 0.13 publicada en producción
 
