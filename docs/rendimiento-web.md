@@ -41,3 +41,17 @@ npm run measure:web -- cpu4 4
 El comando exige que 3100 y 3101 estén libres; levanta sus propios servidores y los cierra al finalizar. Usa el Chromium del sistema, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` o la instalación de Playwright. Guarda JSON sin credenciales en `.local/interface-<etiqueta>.json` y capturas de una empresa efímera en `/tmp/cashwash-<etiqueta>-*.png`.
 
 `npm run test:web` verifica los recorridos de recepción, lavado, caja y licencias. También mantiene presupuestos de acceso de menos de 535 000 bytes de JavaScript descomprimido, menos de 200 elementos y cero animaciones continuas tras cargar, junto con preferencias, movimiento reducido, almacenamiento bloqueado y conservación de formularios al cambiar efectos.
+
+## Medición 0.9 (2026-11-08)
+
+Build de producción local, Chromium, 1440 × 1000, mismo script. «Antes» = rama con las funciones 0.9 sin `refinements.css`; «después» = con el pulido.
+
+| Acceso inicial | 0.8 (2026-10-24) | 0.9 antes del pulido | 0.9 después |
+| --- | ---: | ---: | ---: |
+| JavaScript descomprimido | 499 788 bytes | 506 166 bytes | 506 219 bytes |
+| JavaScript transferido | 150 267 bytes | 152 512 bytes | 152 521 bytes |
+| Elementos del documento | 79 | 82 | 82 |
+| Animaciones continuas en reposo | 0 | 0 | 0 |
+| LCP (muestra local) | 364 ms | 352 ms | 220 ms |
+
+El pulido es solo CSS (+53 bytes de JS por clases). El aumento de 6,4 KB frente a 0.8 corresponde a los nuevos modos de acceso y al aviso de suscripción; sigue dentro del presupuesto de 535 000 bytes. Los paneles del superadmin se cargan bajo demanda. Visitas posteriores de sección: 2,7–4,6 ms hasta el encabezado y 27,6–30,2 ms hasta dos cuadros; con CPU 4×, 13,6–16,7 ms y 28,7–42 ms. Las animaciones nuevas (paneles, confirmaciones y aviso) duran 140–220 ms, usan solo transformación y opacidad y se desactivan con movimiento reducido o con el interruptor de animaciones.

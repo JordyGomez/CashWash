@@ -46,6 +46,10 @@ wash_bays es un recurso por empresa/sucursal con nombre único sin distinguir ma
 
 `subscription_payments` guarda cada cobro que LosYordis registra a mano: empresa, quién lo registró, importe en centavos (bigint), moneda DOP o USD, medio, referencia y nota opcionales, plan y período de cobro al momento del pago, períodos pagados, inicio y fin del período cubierto, clave de idempotencia y huella de la solicitud. Es única por empresa y clave, con RLS forzado, `SELECT` e `INSERT` para el rol de ejecución y un trigger que impide `UPDATE` y `DELETE`. El índice `(tenant_id, recorded_at DESC, id DESC)` sirve la lista paginada. No guarda datos de tarjeta.
 
-## Vigencia de licencias 008
+## 0.9 (migración 008)
+
+Ver la guía completa en español en [base-de-datos.md](base-de-datos.md): estado `PENDING_APPROVAL`, ciclos trimestral/semestral, `next_payment_at`, `auto_renew`, `payment_reminders`, origen del alta en `tenants`, invitaciones `OWNER_ACCESS`, cola `payment_reminders`, `payment_reminder_settings`, `platform_job_runs`, `platform_beneficiaries`, `revenue_allocations`, `fiscal_profiles`, `fiscal_sequences`, `fiscal_documents`, `payment_terminals` y `terminal_payment_intents`, con índices nuevos y purga de sesiones vencidas.
+
+## Vigencia de licencias (migración 013, 0.14)
 
 `licenses` añade `activated_at` (inicio real de uso), `renewal_mode` (MANUAL o AUTOMATIC) y `paid_through` (hasta dónde cubren la activación y los pagos). Los ciclos admitidos en `licenses` y `subscription_payments` son MONTHLY, QUARTERLY, SEMIANNUAL, ANNUAL y CUSTOM. Las funciones `license_cycle_months`, `license_period_end` y `license_next_end_after` calculan los períodos en la zona horaria indicada.

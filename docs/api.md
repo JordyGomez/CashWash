@@ -135,7 +135,61 @@ Rutas exclusivas de superadmin, bajo el contexto explícito de la empresa. Todas
 
 Errores específicos: 409 STALE_VERSION si la versión de la licencia cambió, 409 LICENSE_CANCELLED, 400 PERIOD_END_REQUIRED, PERIOD_END_NOT_ALLOWED, PERIOD_END_INVALID (no posterior al inicio) y PERIOD_TOO_LONG (más de 10 años). Un pago registrado agrega un evento `license.updated` al historial con `details.payment`.
 
-## Vigencia de licencias (migración 008)
+## 0.9 — Altas, pruebas, suscripción y plataforma
+
+Públicas (sin sesión, permitidas por el BFF):
+- `POST /v1/auth/signup` `{businessName, ownerName, email, password, phone?, rnc?}` → 201 `{tenantId, licenseStatus:'PENDING_APPROVAL'}`. 409 `SIGNUP_UNAVAILABLE` (correo en uso o reservado), 429 `SIGNUP_BUSY`.
+- `POST /v1/auth/owner-access` `{email, invitationCode, password}` → 201 `{tenantId}`. 403 `INVITATION_REQUIRED` si el código no es válido, ya se usó o fue revocado.
+
+Empresa (sesión):
+- `GET /v1/subscription` (tenant.write): plan, ciclo, precio, `expiresAt`, `nextPaymentAt`, `nextPaymentSource` (SCHEDULED|EXPIRY), `daysUntilPayment` (días de calendario en la zona del negocio), `autoRenew`, `notice` y últimos 6 pagos.
+- `GET /v1/session/context` añade `subscriptionNotice` (`{kind: payment|trial, stage: none|upcoming|soon|due|overdue, dueAt, days}`) solo para tenant.write.
+- `GET /v1/fiscal/readiness` (tenant.write): lista de requisitos e-CF; `canIssue` siempre false hoy.
+- `GET /v1/terminals` (billing.read), `POST /v1/terminals` y `PATCH /v1/terminals/:id` (modules.write). Activar responde 409 `TERMINAL_NOT_CERTIFIED`. `POST /v1/terminals/:id/charge` responde siempre 409 `TERMINAL_ADAPTER_NOT_AVAILABLE` sin crear transacciones.
+
+Superadmin (todas no-store y auditadas):
+- `POST /v1/platform/tenants` crea empresa para cliente → `{tenantId, ownerEmail, accessCode, expiresAt}` (código mostrado una vez). `POST /v1/platform/tenants/:id/owner-access {reason}` reemite el código (409 `OWNER_ALREADY_ACTIVE`). `POST /v1/platform/tenants/:id/reject {version, reason}` (409 `NOT_PENDING`). `GET /v1/platform/tenants/:id/overview`.
+- `POST /v1/platform/tenants/:id/trial {version, days 1–90, modules, maxBranches, maxEmployees, reason}`; `/trial/extend {version, days, reason}`; `/trial/end {version, reason}`; `/trial/convert {version, commercial, expiresAt, nextPaymentAt?, modules, maxBranches, maxEmployees, reason}`. Errores: `ACTIVE_CONTRACT`, `TRIAL_ACTIVE`, `NOT_A_TRIAL`, `TRIAL_TOO_LONG`, `STALE_VERSION`.
+- `PATCH /v1/platform/tenants/:id/license` acepta además `nextPaymentAt` (null = coincide con el vencimiento; omitir conserva), `paymentReminders` y `autoRenew` (true → 409 `AUTO_RENEW_UNAVAILABLE`). `billingCycle` admite QUARTERLY y SEMIANNUAL.
+- `GET /v1/platform/metrics`, `GET /v1/platform/audit?cursor&limit`.
+- `GET|PATCH /v1/platform/reminders/settings` `{version, enabled, offsetsDays (0–30, máx. 5, sin repetir), reason}`; `GET /v1/platform/reminders?status&tenantId&cursor&limit`; `POST /v1/platform/reminders/run`.
+- `GET /v1/platform/beneficiaries`, `PATCH /v1/platform/beneficiaries/:id {version, bankName, accountHolder, accountLast4, reason}`; `GET /v1/platform/allocations?status&cursor`; `POST /v1/platform/allocations/:id/transfer {version, reference, transferredAt}`; `POST /v1/platform/allocations/:id/reconcile {version}`.
+
+Interna: `POST /v1/internal/jobs/maintenance` con cabecera `x-cashwash-cron` igual a `CRON_SECRET` (404 en cualquier otro caso). La web la llama desde `GET /api/cron/maintenance` con `Authorization: Bearer CRON_SECRET`.
+
+## 0.10 — Eliminación de empresas con archivo permanente
+
+Superadmin, no-store y auditadas:
+- `POST /v1/platform/tenants/:id/delete` `{confirmName, reason}`: `confirmName` debe ser el nombre exacto de la empresa (400 `CONFIRMATION_MISMATCH`). Responde `{deletionId, tenantId, tenantName, snapshotSha256, rowCounts, accountsDeactivated}`. Una segunda llamada responde 409 `TENANT_DELETED`.
+- `GET /v1/platform/tenants/:id/deletion[?include=snapshot]`: registro de la eliminación; con `include=snapshot` incluye la copia completa.
+- `GET /v1/platform/deletions`: últimas 100 eliminaciones, sin copias.
+- `GET /v1/platform/tenants` y `/overview` incluyen `deleted_at`. Cualquier cambio de licencia, prueba, pago o código de acceso sobre una empresa eliminada responde 409 `TENANT_DELETED`.
+
+## 0.11 — Modo soporte y panel del dueño
+
+- `POST /v1/platform/tenants/:id/support` `{reason, minutes: 15|30|60|120}` (superadmin): devuelve `{sessionId, expiresAt, tenantName, token}`. **No está en la lista del BFF**: solo la llama `POST /api/auth/support/start`, que guarda la sesión del superadmin en la cookie `cashwash_support_return` y deja la de soporte en la cookie de sesión; el token nunca llega a JavaScript. 409 `TENANT_DELETED` si la empresa fue eliminada.
+- `POST /v1/support/end` (cuenta de soporte): cierra el acceso. La web usa `POST /api/auth/support/end`, que además restaura la sesión del superadmin. `/v1/auth/logout` con una cuenta de soporte también cierra el acceso.
+- `GET /v1/support/sessions` (tenant.read): últimos 20 accesos con `admin_name`, `reason`, fechas y `active`.
+- `GET /v1/session/context` añade `support`: `{mode: 'self'|'observed', by, until}` o null.
+- `GET /v1/dashboard/today?branchId` (orders.read): `{totals, hourly, services, money}`; `money` solo con `billing.reports`; los lavadores solo ven sus órdenes.
+- `GET /v1/onboarding/progress` (tenant.write): siete pasos de configuración con `done` y la sección a la que llevan.
+
+## 0.12 — Términos y novedades
+
+- `POST /v1/auth/signup`, `/v1/auth/register` y `/v1/auth/owner-access` aceptan `acceptTerms: true` (la web lo envía siempre con la casilla obligatoria) y registran la aceptación.
+- `GET /v1/session/context` añade `termsPending` (`{version}` si el propietario debe aceptar la versión vigente, o null) y `releaseNotes` (novedades no vistas, filtradas por rol).
+- `POST /v1/terms/accept` `{version}`: 409 `TERMS_OUTDATED` si no es la vigente; 403 para la cuenta de soporte.
+- `POST /v1/release-notes/seen` `{version}`: marca las novedades como vistas; nunca retrocede; 400 si la versión no existe.
+
+## 0.13 — Licencia automática y soporte con control total
+
+- `GET /v1/session/context`: antes de responder actualiza el estado guardado de la licencia si ya venció. `license` añade `locked` (true si la licencia ya no permite operar) y `reason` (EXPIRED, SUSPENDED o CANCELLED); `status` es el estado efectivo en ese instante.
+- `GET /v1/platform/reminders` acepta `kind` (PAYMENT_DUE, LICENSE_EXPIRED, LICENSE_ACTIVATED, LICENSE_REACTIVATED); cada fila incluye `kind` y `details`.
+- `GET /v1/platform/tenants/:id/license/history`: los cambios automáticos llegan con `actor_name: 'Sistema CashWash'` y `details.automatic: true`.
+- `POST /v1/platform/reminders/run` y el cron también vencen las licencias de empresas que no entraron (`summary.licensesUpdated`).
+- La cuenta de soporte recibe todos los permisos del propietario; `POST /v1/auth/password` y `POST /v1/terms/accept` siguen respondiendo 403 para ella.
+
+## Vigencia de licencias (migración 013, 0.14)
 
 - `POST /v1/platform/invitations`: `license.expiresAt` solo es obligatorio con `commercial.billingCycle` CUSTOM; los ciclos MONTHLY, QUARTERLY, SEMIANNUAL y ANNUAL calculan el vencimiento al activarse la empresa y no guardan fecha. `license.renewalMode` acepta MANUAL (predeterminado) o AUTOMATIC.
 - `PATCH /v1/platform/tenants/:id/license`: `expiresAt` es opcional; omitirlo conserva el vencimiento, salvo en la primera activación de un ciclo periódico, donde se calcula desde ese momento. Una licencia CUSTOM nunca activada responde 400 EXPIRES_AT_REQUIRED si falta la fecha. Acepta `renewalMode`. La respuesta incluye `activated_at`, `renewal_mode` y `paid_through`.

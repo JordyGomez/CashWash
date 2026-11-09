@@ -88,6 +88,7 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     await owner
       .getByLabel('Contraseña', { exact: true })
       .fill('Contraseña de la empresa invitada 2026');
+    await owner.getByRole('checkbox', { name: /Acepto los Términos y condiciones/ }).check();
     await owner.getByRole('button', { name: 'Activar mi empresa', exact: true }).click();
     await expect(
       owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true }),
@@ -172,6 +173,10 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     expect(blocked.status()).toBe(403);
     expect((await blocked.json()).error).toBe('LICENSE_READ_ONLY');
     await owner.reload();
+    // Al suspenderse aparece la pantalla de bloqueo; desde ahí se puede seguir consultando.
+    const lock = owner.getByRole('alertdialog', { name: 'Tu licencia de CashWash está suspendida', exact: true });
+    await expect(lock).toBeVisible();
+    await lock.getByRole('button', { name: 'Consultar mi historial (solo lectura)' }).click();
     await expect(owner.getByText(/Tu licencia permite consultar el historial/)).toBeVisible();
   } finally {
     await context.close();

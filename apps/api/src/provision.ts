@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { connectDatabase } from './database.js';
 import { encryptSecret, hashPassword, newPassword, newTotpSecret } from './security.js';
+import { founderEmails } from '../../../packages/shared/src/founders.js';
 import { resolve } from 'node:path';
 
-const founders = ['jordygtbusiness@gmail.com', 'yordilewis@gmail.com'];
 const email = process.argv[2]?.toLowerCase();
-if (!email || !founders.includes(email)) throw new Error('Indica un correo fundador autorizado como argumento');
+if (!email || !(founderEmails as readonly string[]).includes(email)) throw new Error('Indica un correo fundador autorizado como argumento');
 if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Aprovisionamiento requiere terminal interactiva privada; no redirigir a logs');
 const secret = newTotpSecret();
 // Valida la clave antes de abrir la base o generar una cuenta.

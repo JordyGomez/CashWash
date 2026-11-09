@@ -7,6 +7,7 @@ import type { Database, Sql } from './database.js';
 import type { Audit, User } from './context.js';
 import { HttpError, requireValue } from './errors.js';
 import { founderEmails, licenseTerms, type LicenseTerms } from './access.js';
+import { recordTermsAcceptance } from './terms.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { builtInRoles, moduleDefinitions } from '../../../packages/shared/src/modules.js';
 import {
@@ -123,6 +124,7 @@ export function registerOnboarding(
           password: z.string().min(passwordPolicy.min).max(passwordPolicy.max),
           businessName: z.string().trim().min(1).max(120),
           ownerName: z.string().trim().min(1).max(120),
+          acceptTerms: z.literal(true).optional(),
         })
         .parse(request.body);
       if ((founderEmails as readonly string[]).includes(body.email)) throw invalidInvitation();
@@ -192,6 +194,7 @@ export function registerOnboarding(
             [tenantId, key, key === 'operations' || key === 'employees'],
           );
         await sql.query('UPDATE access_invitations SET consumed_at=now() WHERE id=$1', [invite.id]);
+        if (body.acceptTerms) await recordTermsAcceptance(sql, tenantId, userId, 'INVITATION');
         await audit(sql, { id: userId, tenant_id: tenantId }, 'tenant.registered', tenantId, {
           invitationId: invite.id,
         });
@@ -294,8 +297,8 @@ export function registerOnboarding(
     for (const { tenant_id } of ids.slice(0, query.limit)) {
       const item = await db.tx(async (sql) => {
         const tenant = (
-          await sql.query<{ id: string; name: string; created_at: string }>(
-            'SELECT id,name,created_at FROM tenants',
+          await sql.query<{ id: string; name: string; created_at: string; deleted_at: string | null }>(
+            'SELECT id,name,created_at,deleted_at FROM tenants',
           )
         )[0];
         await renewDue(sql, audit);

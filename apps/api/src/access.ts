@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { moduleDefinitions, type ModuleKey } from '../../../packages/shared/src/modules.js';
-import { billingCycles } from './license-periods.js';
+import { billingCycleValues } from './commercial.js';
 
-export const founderEmails = ['jordygtbusiness@gmail.com', 'yordilewis@gmail.com'] as const;
+export { founderEmails } from '../../../packages/shared/src/founders.js';
 export const commercialTerms = z.object({
   planName: z.string().trim().min(1).max(80),
-  billingCycle: z.enum(billingCycles),
+  billingCycle: z.enum(billingCycleValues),
   priceMinor: z.number().int().min(0).max(999999999).nullable(),
   currency: z.enum(['DOP', 'USD']),
 }).strict();

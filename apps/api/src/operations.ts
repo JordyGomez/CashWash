@@ -45,7 +45,7 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
     if (!userId) return;
     const enabled = (await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_modules WHERE module_key='employees'"))[0]?.enabled;
     if (!enabled || !c.license.entitled_modules.includes('employees')) throw new HttpError(403, 'MODULE_DISABLED', 'Activa empleados para asignar personal');
-    requireValue((await sql.query('SELECT u.id FROM auth_users u JOIN roles r ON r.id=u.role_id AND r.tenant_id=u.tenant_id WHERE u.id=$1 AND u.tenant_id=$2 AND u.active AND (u.branch_id IS NULL OR u.branch_id=$3) AND r.permissions ? $4', [userId, c.user.tenant_id, branchId, 'orders.transition']))[0]);
+    requireValue((await sql.query('SELECT u.id FROM auth_users u JOIN roles r ON r.id=u.role_id AND r.tenant_id=u.tenant_id WHERE u.id=$1 AND u.tenant_id=$2 AND u.active AND u.support_admin_id IS NULL AND (u.branch_id IS NULL OR u.branch_id=$3) AND r.permissions ? $4', [userId, c.user.tenant_id, branchId, 'orders.transition']))[0]);
   }
   async function quote(sql: Sql, c: Context, body: z.infer<typeof quoteSchema>) {
     await branch(sql, c, body.branchId);
@@ -126,7 +126,7 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
     const q = z.object({ branchId: uuid }).strict().parse(request.query); await branch(sql, c, q.branchId);
     const enabled = (await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_modules WHERE module_key='employees'"))[0]?.enabled;
     if (!enabled || !c.license.entitled_modules.includes('employees')) return [];
-    return sql.query('SELECT u.id,u.display_name,u.branch_id FROM auth_users u JOIN roles r ON r.id=u.role_id AND r.tenant_id=u.tenant_id WHERE u.tenant_id=$1 AND u.active AND (u.branch_id IS NULL OR u.branch_id=$2) AND r.permissions ? $3 ORDER BY u.display_name,u.id LIMIT 500', [c.user.tenant_id, q.branchId, 'orders.transition']);
+    return sql.query('SELECT u.id,u.display_name,u.branch_id FROM auth_users u JOIN roles r ON r.id=u.role_id AND r.tenant_id=u.tenant_id WHERE u.tenant_id=$1 AND u.active AND u.support_admin_id IS NULL AND (u.branch_id IS NULL OR u.branch_id=$2) AND r.permissions ? $3 ORDER BY u.display_name,u.id LIMIT 500', [c.user.tenant_id, q.branchId, 'orders.transition']);
   }));
   app.post('/v1/orders', async (request, reply) => {
     let replayed = false;

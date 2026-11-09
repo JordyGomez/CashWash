@@ -6,9 +6,10 @@ import { api, can, stateNames, useResource } from '../lib/client';
 import type { Branch, Session } from '../lib/types';
 import { moduleNames } from '../lib/modules';
 import {
-  billingCycles, businessTimeZones, formatDateTime, licensePrice, licenseStates, renewalModes,
+  billingCycles, businessTimeZones, formatDate, formatDateTime, formatMoney, licensePrice, licenseStates, paymentMethods, renewalModes,
   type CommercialLicense,
 } from '../lib/licenses';
+import type { Subscription } from '../lib/types';
 import { Field, Icon, Loading, Notice, SectionHeading } from './ui';
 
 const permissionNames: Record<Permission, string> = {
@@ -61,6 +62,7 @@ export function Settings({
   branches: Branch[];
   onChanged: () => void;
 }) {
+  const subscription = useResource<Subscription>('/subscription');
   const details = useResource<SettingsData>('/tenant'),
     workflow = useResource<{ states: WashState[]; version: number }>('/workflow');
   const [error, setError] = useState(''),
@@ -97,21 +99,13 @@ export function Settings({
         <Loading />
       ) : (
         <div className="settings-grid">
-          <section className="surface">
+          <section className="surface subscription-panel" id="mi-suscripcion">
             <h2>Mi licencia</h2>
-            <dl className="detail-list">
-              <div><dt>Estado</dt><dd>{details.data.license.approved ? licenseStates[details.data.license.status] : 'Pendiente de aprobación por LosYordis'}</dd></div>
-              <div><dt>Plan</dt><dd>{details.data.license.plan_name}</dd></div>
-              <div><dt>Período contratado</dt><dd>{billingCycles[details.data.license.billing_cycle]}</dd></div>
-              <div><dt>Precio acordado</dt><dd>{licensePrice(details.data.license)}</dd></div>
-              <div><dt>Activada el</dt><dd>{details.data.license.activated_at ? formatDateTime(details.data.license.activated_at, details.data.tenant.timezone) : 'Pendiente de activación'}</dd></div>
-              <div><dt>Vencimiento</dt><dd>{formatDateTime(details.data.license.expires_at, details.data.tenant.timezone)}</dd></div>
-              <div><dt>Renovación</dt><dd>{renewalModes[details.data.license.renewal_mode] ?? details.data.license.renewal_mode}</dd></div>
-              {details.data.license.grace_until && <div><dt>Fin de gracia</dt><dd>{formatDateTime(details.data.license.grace_until, details.data.tenant.timezone)}</dd></div>}
-              <div><dt>Límites contratados</dt><dd>{details.data.license.max_branches} sucursal(es) · {details.data.license.max_employees} persona(s), incluido el dueño</dd></div>
-            </dl>
-            <p className="help">LosYordis autoriza las renovaciones y los cambios de plan.</p>
+            <SubscriptionDetails license={details.data.license} subscription={subscription.data} timeZone={details.data.tenant.timezone} />
+            <p className="help">LosYordis autoriza las renovaciones y los cambios de plan. <a href="/terminos" target="_blank" rel="noreferrer">Ver términos y condiciones</a></p>
           </section>
+          <FiscalReadiness />
+          <SupportHistory />
           <section className="surface">
             <h2>Identidad del negocio</h2>
             <p className="help">Estos datos identifican tu empresa dentro de la plataforma.</p>
@@ -415,5 +409,115 @@ export function Settings({
         </div>
       )}
     </>
+  );
+}
+
+const sourceText = { SCHEDULED: 'Fecha acordada con LosYordis', EXPIRY: 'Coincide con el vencimiento de la licencia' };
+// Fechas en la zona horaria del negocio (trabajo de Yordi Lewis, PR #3).
+function SubscriptionDetails({ license, subscription, timeZone }: { license: SettingsData['license']; subscription?: Subscription; timeZone?: string }) {
+  const status = !license.approved
+    ? 'Pendiente de aprobación por LosYordis'
+    : subscription?.trial
+      ? 'Prueba gratuita autorizada'
+      : licenseStates[license.status];
+  return (
+    <>
+      <dl className="detail-list">
+        <div><dt>Estado</dt><dd>{status}</dd></div>
+        <div><dt>Plan</dt><dd>{license.plan_name}</dd></div>
+        <div><dt>Período</dt><dd>{billingCycles[license.billing_cycle]}</dd></div>
+        <div><dt>Precio acordado</dt><dd>{licensePrice(license)}</dd></div>
+        {subscription && (
+          <div className="detail-highlight">
+            <dt>Próxima fecha de pago</dt>
+            <dd>
+              {subscription.nextPaymentAt ? (
+                <>
+                  {formatDate(subscription.nextPaymentAt)}
+                  <small>
+                    {sourceText[subscription.nextPaymentSource!]}
+                    {subscription.daysUntilPayment !== null &&
+                      ' · ' + (subscription.daysUntilPayment < 0
+                        ? 'vencida hace ' + -subscription.daysUntilPayment + ' día(s)'
+                        : subscription.daysUntilPayment === 0 ? 'hoy'
+                          : 'en ' + subscription.daysUntilPayment + ' día(s)')}
+                  </small>
+                </>
+              ) : subscription.trial ? 'Sin cobro durante la prueba' : 'Sin cobro programado'}
+            </dd>
+          </div>
+        )}
+        <div><dt>{subscription?.trial ? 'Fin de la prueba' : 'Vencimiento de la licencia'}</dt><dd>{formatDateTime(license.expires_at, timeZone)}</dd></div>
+        {license.grace_until && <div><dt>Fin de gracia</dt><dd>{formatDateTime(license.grace_until, timeZone)}</dd></div>}
+        {subscription?.autoRenew ? (
+          <div><dt>Renovación automática</dt><dd>Activada</dd></div>
+        ) : (
+          <div><dt>Renovación</dt><dd>{renewalModes[license.renewal_mode] ?? license.renewal_mode}</dd></div>
+        )}
+        <div><dt>Activada el</dt><dd>{license.activated_at ? formatDateTime(license.activated_at, timeZone) : 'Pendiente de activación'}</dd></div>
+        <div><dt>Límites contratados</dt><dd>{license.max_branches} sucursal(es) · {license.max_employees} persona(s), incluido el dueño</dd></div>
+      </dl>
+      {subscription && subscription.payments.length > 0 && (
+        <details className="subscription-payments">
+          <summary>Pagos registrados ({subscription.payments.length})</summary>
+          <ul>
+            {subscription.payments.map((p) => (
+              <li key={p.recorded_at}>
+                <span>{formatDate(p.recorded_at)}</span>
+                <strong>{formatMoney(p.amount_minor, p.currency)}</strong>
+                <small>{paymentMethods[p.method] ?? p.method} · cubre hasta {formatDate(p.period_end)}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+type Readiness = { canIssue: boolean; checks: { key: string; ok: boolean; text: string }[] };
+function FiscalReadiness() {
+  const readiness = useResource<Readiness>('/fiscal/readiness');
+  if (!readiness.data) return null;
+  return (
+    <section className="surface">
+      <h2>Facturación electrónica (e-CF)</h2>
+      <p className="help">
+        CashWash todavía no emite comprobantes fiscales. Los recibos de caja son internos y no sustituyen un e-CF.
+        Esta lista muestra lo que falta para habilitarla.
+      </p>
+      <ul className="readiness-list">
+        {readiness.data.checks.map((check) => (
+          <li key={check.key} className={check.ok ? 'ok' : 'pending'}>
+            <Icon name={check.ok ? 'check' : 'clock'} size={16} />
+            <span>{check.text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type SupportVisit = { id: string; admin_name: string; reason: string; started_at: string; expires_at: string; ended_at: string | null; active: boolean };
+/** Transparencia: cada vez que LosYordis entró en modo soporte, quién, por qué y cuánto duró. */
+function SupportHistory() {
+  const visits = useResource<SupportVisit[]>('/support/sessions');
+  return (
+    <section className="surface">
+      <h2>Accesos de soporte de LosYordis</h2>
+      <p className="help">Cuando LosYordis entra a tu panel para ayudarte verás un ojito arriba. Aquí queda el registro de cada acceso; lo que hagan aparece con su nombre en el historial.</p>
+      {!visits.data ? <Loading /> : visits.data.length === 0 ? <p className="help">Nadie de LosYordis ha entrado a tu panel.</p> : (
+        <ul className="support-visits">
+          {visits.data.map((v) => (
+            <li key={v.id} className={v.active ? 'active' : ''}>
+              <Icon name="eye" size={15} />
+              <div>
+                <strong>{v.admin_name}{v.active ? ' · ahora mismo' : ''}</strong>
+                <span>{formatDate(v.started_at, true)} · {v.reason}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

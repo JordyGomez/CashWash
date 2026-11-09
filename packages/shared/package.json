@@ -6,6 +6,8 @@
   "exports": {
     "./operations": "./src/operations.ts",
     "./modules": "./src/modules.ts",
+    "./legal": "./src/legal.ts",
+    "./release-notes": "./src/release-notes.ts",
     "./passwords": "./src/passwords.ts"
   }
 }

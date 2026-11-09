@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 export const sessionCookie = 'cashwash_session';
+/** Sesión del superadmin guardada mientras está en modo soporte dentro de una empresa. */
+export const supportReturnCookie = 'cashwash_support_return';
 export function webOrigin() {
   const vercelHost = process.env.VERCEL_ENV === 'production'
     ? process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -68,9 +70,10 @@ export async function upstream(
 }
 export async function apiRequest(
   path: string,
-  options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; extraHeaders?: Record<string, string> } = {},
 ) {
   const headers = {
+    ...(options.extraHeaders ?? {}),
     ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
     ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
     ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),

@@ -1,3 +1,4 @@
+-- 0.14: llegó a `main` como 008_license_periods.sql (PR #3) y se renumeró al integrarse con 008–012.
 -- Vigencia calculada desde la activación real. Conserva vencimientos, estados, aprobaciones
 -- y pagos existentes: solo añade columnas, amplía los ciclos admitidos y define el cálculo.
 ALTER TABLE licenses ADD COLUMN activated_at timestamptz;
@@ -54,6 +55,7 @@ END $$;
 ALTER TABLE licenses NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE tenants NO FORCE ROW LEVEL SECURITY;
 UPDATE licenses l SET activated_at = t.created_at, paid_through = l.expires_at
-  FROM tenants t WHERE t.id = l.tenant_id AND l.approved_at IS NOT NULL AND l.activated_at IS NULL;
+  FROM tenants t WHERE t.id = l.tenant_id AND l.approved_at IS NOT NULL AND l.activated_at IS NULL
+    AND t.deleted_at IS NULL; -- las empresas eliminadas están congeladas (009)
 ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
 ALTER TABLE licenses FORCE ROW LEVEL SECURITY;

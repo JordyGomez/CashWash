@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./branding": "./src/branding.ts"
+    "./branding": "./src/branding.ts",
+    "./version": "./src/version.ts"
   }
 }

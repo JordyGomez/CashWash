@@ -4,6 +4,9 @@ import { z } from 'zod';
 import type { Audit, User } from './context.js';
 import type { Database, Sql } from './database.js';
 import { HttpError, requireValue } from './errors.js';
+import type { BillingCycle } from './commercial.js';
+import { recordAllocations } from './revenue.js';
+import { noteLicenseChange } from './license-lifecycle.js';
 import { renewDue } from './license-periods.js';
 
 // Cobros manuales: LosYordis registra lo que recibe fuera del sistema y la licencia se renueva.
@@ -35,7 +38,7 @@ const listSchema = z.object({
 
 type License = Record<string, unknown> & {
   version: number; status: string; expires_at: Date | string;
-  billing_cycle: string; plan_name: string; renewal_mode: string; paid_through: Date | string | null;
+  billing_cycle: BillingCycle; plan_name: string; renewal_mode: string; paid_through: Date | string | null;
 };
 type Payment = {
   id: string; recorded_by: string; recorded_at: Date | string; amount_minor: number;
@@ -149,9 +152,15 @@ export function registerSubscriptionPayments(
       const after = (await sql.query(
         `UPDATE licenses SET status='ACTIVE',expires_at=greatest(expires_at,$1::timestamptz),paid_through=$1,
            grace_until=NULL,approved_at=now(),approved_by=$2,activated_at=COALESCE(activated_at,now()),
-           updated_at=now(),version=version+1 RETURNING *`,
+           next_payment_at=NULL,updated_at=now(),version=version+1 RETURNING *`,
         [p.end.toISOString(), user.id],
       ))[0];
+      // El pago confirma la fecha anterior: sus avisos pendientes ya no corresponden.
+      await sql.query(
+        `UPDATE payment_reminders SET status='CANCELLED',status_reason='Pago registrado',updated_at=now(),locked_until=NULL
+         WHERE tenant_id=$1 AND kind IN ('PAYMENT_DUE','LICENSE_EXPIRED') AND status IN ('PENDING','SENDING')`, [tenantId]);
+      await noteLicenseChange(sql, tenantId, license as never, after as never);
+      await recordAllocations(sql, { tenantId, paymentId: payment.id, grossMinor: body.amountMinor, currency: body.currency, actorId: user.id });
       const amount = (body.amountMinor / 100).toFixed(2);
       await audit(sql, { ...user, tenant_id: tenantId }, 'license.updated', tenantId, {
         reason: 'Pago manual por ' + methodNames[body.method] + ' de ' + amount + ' ' + body.currency +

@@ -2,6 +2,20 @@
 
 Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yordi Gómez).
 
+Yordi Lewis y Yordi Gómez son dueños con la misma autoridad: cualquiera de los dos puede cambiar, desplegar o decidir lo que quiera, donde quiera, sin pedir permiso. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Estado 0.14.0:** integra el trabajo de Yordi Lewis (PR #3): contraseñas desde 8 caracteres, paneles que se abren desde su inicio, licencias que cuentan desde la activación real con renovación manual o automática sin cargos, días adicionales y zona horaria editable. Una licencia con renovación automática continúa al terminar su período en lugar de bloquearse.
+
+**Estado 0.13.0:** la licencia se cuida sola: al llegar la fecha de vencimiento el cliente ve su licencia vencida y una pantalla de bloqueo (solo consulta), recibe un correo «Tu licencia de CashWash venció» y, al registrarse el pago o reactivarla, otro «Tu sistema CashWash fue activado nuevamente». El modo soporte controla la empresa como su dueño (salvo cambiar la contraseña del dueño y aceptar términos por él).
+
+**Estado 0.12.0:** términos y condiciones públicos en `/terminos` con aceptación obligatoria y registrada, y ventana de «Novedades» que explica cada actualización en lenguaje sencillo una sola vez.
+
+**Estado 0.11.0:** modo soporte de LosYordis (entrar al panel de una empresa con ojito visible para el cliente, motivo, tiempo límite e historial), resumen del día con indicadores y llegadas por hora, guía de primeros pasos y búsqueda rápida Ctrl+K.
+
+**Estado 0.10.0:** eliminación de empresas por superadmin con archivo permanente e inmutable de todos sus datos y registro auditado de la eliminación.
+
+**Estado 0.9.0:** altas propias pendientes de aprobación y altas asistidas por LosYordis; pruebas gratis autorizadas (otorgar, extender, finalizar, convertir); ciclos trimestral y semestral; próxima fecha de pago separada del vencimiento con aviso discreto al propietario; recordatorios por correo programados en el servidor (proveedor pendiente de credenciales); reparto 50/50 de los cobros de suscripción; superadmin con métricas, recordatorios, ingresos y auditoría. Preparación DGII e-CF y terminales sin emisión ni cobros reales.
+
 **Estado 0.8.0:** web en español, blanca y turquesa, con operación del car wash y caja/cobros manuales. Incluye áreas de lavado por sucursal con capacidad y ocupación reales; historial completo de órdenes con filtros por placa, fechas y estado; recibos internos, pagos mixtos, descuentos y abonos autorizados, reembolsos, arqueo y reportes del libro de caja. El superadmin controla invitaciones y licencias con plan, período, precio acordado e historial. La emisión fiscal, las terminales integradas y el cobro automático de suscripciones siguen pendientes; LosYordis registra los cobros de suscripción a mano.
 
 ## Desarrollo
@@ -65,7 +79,8 @@ Los módulos todavía no implementados no pueden activarse. Una orden y su impor
 - [Módulos](docs/modulos.md), [licencias](docs/licencias.md)
 - [DGII](docs/facturacion-dgii.md), [CardNET](docs/integracion-cardnet.md), [AZUL](docs/integracion-azul.md), [Bridge](docs/agente-local.md)
 - [Despliegue](docs/despliegue.md), [pruebas](docs/pruebas.md), [dependencias externas](docs/pendientes-externos.md)
-- [Colaboración](CONTRIBUTING.md)
+- [Términos y novedades](docs/terminos-y-novedades.md), [base de datos explicada](docs/base-de-datos.md), [suscripciones y reparto](docs/suscripciones-cobros.md)
+- [Colaboración](CONTRIBUTING.md) y [registro compartido entre los Claude](docs/colaboracion-claude.md)
 
 La marca del producto está centralizada en packages/config/src/branding.ts. No se despliega a producción mediante estos comandos.
 

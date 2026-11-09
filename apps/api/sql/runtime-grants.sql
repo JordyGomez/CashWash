@@ -26,3 +26,32 @@ REVOKE DELETE, TRUNCATE ON wash_bays FROM cashwash_runtime;
 
 GRANT SELECT, INSERT ON subscription_payments TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON subscription_payments FROM cashwash_runtime;
+
+-- 0.9 (migración 008)
+GRANT SELECT, UPDATE ON payment_reminder_settings TO cashwash_runtime;
+REVOKE INSERT, DELETE, TRUNCATE ON payment_reminder_settings FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON payment_reminders TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON payment_reminders FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON platform_job_runs TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON platform_job_runs FROM cashwash_runtime;
+GRANT SELECT, UPDATE ON platform_beneficiaries TO cashwash_runtime;
+REVOKE INSERT, DELETE, TRUNCATE ON platform_beneficiaries FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON revenue_allocations TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON revenue_allocations FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON fiscal_profiles, fiscal_sequences, fiscal_documents TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON fiscal_profiles, fiscal_sequences, fiscal_documents FROM cashwash_runtime;
+GRANT SELECT, INSERT, UPDATE ON payment_terminals, terminal_payment_intents TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON payment_terminals, terminal_payment_intents FROM cashwash_runtime;
+
+-- 0.10 (migración 009): las empresas no se borran; su archivo de eliminación es inmutable.
+REVOKE DELETE, TRUNCATE ON tenants FROM cashwash_runtime;
+GRANT SELECT, INSERT ON tenant_deletions TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON tenant_deletions FROM cashwash_runtime;
+
+-- 0.11 (migración 010): historial de accesos de soporte, sin borrado.
+GRANT SELECT, INSERT, UPDATE ON support_sessions TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON support_sessions FROM cashwash_runtime;
+
+-- 0.12 (migración 011): aceptaciones de términos, sin edición ni borrado.
+GRANT SELECT, INSERT ON terms_acceptances TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON terms_acceptances FROM cashwash_runtime;

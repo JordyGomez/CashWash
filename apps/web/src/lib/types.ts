@@ -21,7 +21,15 @@ export type Session = {
   user: { id: string; name: string; branchId: string | null };
   tenant: { id: string; name: string; primary_color: string; currency: string; timezone: string };
   permissions: Permission[];
-  license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean };
+  license: { status: string; expiresAt: string; readOnly: boolean; approved: boolean; locked?: boolean; reason?: string | null };
+  /** Aviso discreto de pago o fin de prueba; solo llega a quien administra el negocio. */
+  subscriptionNotice?: SubscriptionNotice | null;
+  /** Modo soporte: «self» si eres soporte, «observed» si LosYordis está revisando el panel. */
+  support?: SupportState | null;
+  /** Versión de los términos que el propietario debe aceptar, si cambió. */
+  termsPending?: { version: string } | null;
+  /** Novedades que esta persona aún no vio, de la más reciente a la más antigua. */
+  releaseNotes?: ReleaseNote[];
   modules: ModuleState[];
   observedAt: string;
 };
@@ -230,3 +238,20 @@ export type CashReport = {
     entries: number;
   }[];
 };
+
+export type SubscriptionNotice = {
+  kind: 'payment' | 'trial';
+  stage: 'none' | 'upcoming' | 'soon' | 'due' | 'overdue';
+  dueAt: string;
+  days: number;
+};
+export type Subscription = {
+  approved: boolean; status: string; planName: string; billingCycle: string;
+  priceMinor: number | null; currency: string; expiresAt: string; graceUntil: string | null;
+  trial: boolean; nextPaymentAt: string | null; nextPaymentSource: 'SCHEDULED' | 'EXPIRY' | null;
+  daysUntilPayment: number | null; autoRenew: boolean; renewalMode?: 'MANUAL' | 'AUTOMATIC'; activatedAt?: string | null; remindersEnabled: boolean;
+  notice: SubscriptionNotice | null;
+  payments: { recorded_at: string; amount_minor: number; currency: string; method: string; periods: number; period_start: string; period_end: string }[];
+};
+export type SupportState = { mode: 'self' | 'observed'; by: string | null; until: string | null };
+export type ReleaseNote = { version: string; date: string; title: string; items: { title: string; text: string; icon: string; audience: 'owner' | 'all' }[] };

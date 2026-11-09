@@ -40,7 +40,47 @@ LosYordis cobra las suscripciones fuera del sistema (transferencia, efectivo o t
 
 **Límites actuales.** No existe anular un pago: un error se corrige con un nuevo ajuste de la licencia y queda documentado en el historial. El propietario de la empresa aún no ve el historial de pagos, solo el vencimiento en Configuración → Mi licencia. No hay recibos de suscripción imprimibles ni facturación fiscal; qué comprobante corresponde debe confirmarlo un asesor fiscal.
 
-## Vigencia desde la activación (migración 008)
+## Altas, pruebas gratis y próxima fecha de pago (0.9)
+
+**Dos formas de crear una empresa además de la invitación.**
+- *Crear mi empresa* (`POST /v1/auth/signup`): el cliente registra negocio, propietario y contraseña. Se crean la empresa, la sucursal «Principal», los roles y los módulos básicos, con licencia `PENDING_APPROVAL` sin aprobación. Puede entrar y consultar, pero no escribir. No recibe prueba gratis automática.
+- *Crear empresa para cliente* (`POST /v1/platform/tenants`): un superadmin registra negocio, razón social, RNC, teléfono, sucursal y propietario. La cuenta del propietario nace inactiva; el panel muestra una sola vez un código privado de 48 horas. El propietario elige «LosYordis creó mi empresa» y fija su propia contraseña: LosYordis nunca la conoce. Se puede generar otro código mientras el propietario no haya activado su acceso (el anterior se revoca). Las invitaciones con licencia de 0.5 siguen igual.
+- Un registro pendiente puede rechazarse: se cancela la licencia, se desactivan sus cuentas y se libera el correo, sin borrar datos ni auditoría.
+
+**Ciclos.** Mensual, trimestral (3 meses), semestral (6 meses), anual (12 meses) y personalizado. Registrar un pago suma los meses del ciclo por período pagado, en la zona horaria del negocio.
+
+**Prueba gratis** (solo superadmin, con motivo y versión leída; queda en el historial de la licencia con `details.trial.action`):
+- *Otorgar*: 1, 3, 7, 14 o 30 días, o una duración personalizada de 1 a 90 días; módulos habilitados (operaciones siempre), límites de sucursales y personas. Se rechaza con `ACTIVE_CONTRACT` si la empresa tiene un contrato vigente y con `TRIAL_ACTIVE` si ya hay una prueba en curso.
+- *Extender*: suma días desde el vencimiento actual (o desde ahora si ya venció). Una prueba no puede superar un año.
+- *Finalizar*: pasa a `EXPIRED` de inmediato; la empresa conserva sus datos en modo consulta.
+- *Convertir en licencia comercial*: `ACTIVE` con plan, ciclo, precio, vencimiento y próxima fecha de pago.
+- Vencimiento automático: la API compara `expires_at` con la hora del servidor en cada petición; al vencer, la prueba deja de permitir escrituras sin depender de ninguna tarea.
+
+**Vencimiento y próximo pago no son lo mismo.** `expires_at` es hasta cuándo funciona la licencia; `next_payment_at` es cuándo corresponde pagar si se acordó otra fecha (por ejemplo, pagar cinco días antes de vencer). Si está vacía y el contrato tiene precio, el pago corresponde al vencimiento. Pruebas, licencias pendientes, suspendidas y canceladas no tienen próximo pago. Registrar un pago limpia la fecha acordada y cancela los recordatorios pendientes.
+
+**Renovación automática.** No existe cobro recurrente configurado, así que la API rechaza `autoRenew: true` (`AUTO_RENEW_UNAVAILABLE`) y la web muestra «Renovación manual». Solo se mostrará «Renovación automática: activada» cuando haya un proveedor real.
+
+**Lo que ve el propietario.** Configuración → Mi licencia: estado, plan, ciclo, precio, próxima fecha de pago (y su origen), vencimiento, gracia, forma de renovación, límites y últimos pagos. `GET /v1/subscription` requiere `tenant.write`; desde 0.9 `GET /v1/tenant` ya no devuelve precio ni fecha de cobro a roles operativos.
+
+**Aviso dentro del sistema.** Tarjeta compacta abajo a la derecha, sin sonido ni bloqueo, solo para quien administra el negocio. De 3 a 7 días antes se muestra una vez; a 1–2 días, el día del pago y si está vencido, como máximo una vez al día. Se oculta con la ×; el botón «Ver mi suscripción» abre Mi licencia. Al registrarse el pago cambia la fecha y los avisos anteriores desaparecen.
+
+**Recordatorios por correo.** Ver `docs/suscripciones-cobros.md`.
+
+## Eliminar una empresa (0.10)
+
+En `/superadmin` → Empresas → «Eliminar empresa …». Pide motivo y escribir el nombre exacto; después, una confirmación final. La empresa no se borra: se guarda una copia completa e inmutable de todos sus datos con huella SHA-256, se desactivan sus cuentas, se cierran sesiones e invitaciones, la licencia queda cancelada y la empresa congelada. La eliminación queda en la auditoría de la empresa y en la de plataforma. Las empresas eliminadas se ven con el filtro «Eliminadas (archivo)», donde se consulta el registro y se descarga la copia en JSON. No hay forma de reactivarlas: si el cliente vuelve, se crea una empresa nueva (su correo queda libre).
+
+## Licencia automática (0.13)
+
+Ni Yordi Gómez ni Yordi Lewis tienen que marcar nada a mano:
+1. **Al llegar la fecha de vencimiento** el cliente deja de poder operar en ese mismo instante (la API compara con la hora del servidor). En cuanto entra ve la pantalla «Tu licencia de CashWash venció», con «Ver mi licencia y pagos» y «Consultar mi historial (solo lectura)». Si se acordó período de gracia, primero pasa a «Período de gracia» y sigue funcionando hasta que termine.
+2. **El estado se actualiza solo** a EXPIRED (o GRACE_PERIOD) al entrar el cliente o en el mantenimiento diario, aunque nadie entre. Queda en el historial de la licencia como «Sistema CashWash».
+3. **Correo de vencimiento** al propietario: «Tu licencia de CashWash venció» (o «Tu prueba gratuita de CashWash terminó»). Uno solo por vencimiento.
+4. **Correo de activación** cuando vuelve a estar vigente — al registrar un pago, editar la licencia, extender o convertir una prueba —: «Tu sistema CashWash fue activado nuevamente». La primera activación envía «Tu sistema CashWash ya está activo». Si se reactiva antes de que salga el correo de vencimiento, ese correo se cancela.
+
+Los correos se envían al momento tras la acción del superadmin o el vencimiento detectado, y el mantenimiento programado reintenta los pendientes. Sin proveedor de correo configurado quedan «Pendiente» y se ven en `/superadmin` → Recordatorios (filtro por tipo).
+
+## Vigencia desde la activación (migración 013, 0.14)
 
 **Activación real.** `activated_at` registra la fecha y hora en que la licencia empieza a usarse: cuando el dueño activa su empresa con la invitación, o cuando LosYordis aprueba por primera vez una licencia que nunca se había activado. Una invitación con ciclo periódico no guarda fecha de vencimiento ni consume días mientras espera. Las licencias ya aprobadas reciben como activación la fecha de registro de su empresa; sus vencimientos y estados no cambian.
 

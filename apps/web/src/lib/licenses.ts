@@ -1,11 +1,10 @@
 export const licenseStates: Record<string, string> = {
-  ACTIVE: 'Activa', TRIAL: 'Prueba autorizada', PAST_DUE: 'Pago pendiente',
+  PENDING_APPROVAL: 'Pendiente de aprobación', ACTIVE: 'Activa', TRIAL: 'Prueba autorizada', PAST_DUE: 'Pago pendiente',
   GRACE_PERIOD: 'Período de gracia', SUSPENDED: 'Suspendida',
   CANCELLED: 'Cancelada', EXPIRED: 'Vencida',
 };
 export const billingCycles: Record<string, string> = {
-  MONTHLY: 'Mensual', QUARTERLY: 'Trimestral', SEMIANNUAL: 'Semestral', ANNUAL: 'Anual',
-  CUSTOM: 'Personalizado',
+  MONTHLY: 'Mensual', QUARTERLY: 'Trimestral', SEMIANNUAL: 'Semestral', ANNUAL: 'Anual', CUSTOM: 'Personalizado',
 };
 /** Ciclos cuyo vencimiento se calcula; CUSTOM usa una fecha explícita. */
 export const isPeriodic = (cycle: string) => cycle !== 'CUSTOM';
@@ -85,3 +84,17 @@ export function reminderText(
     '. Para renovarla, realiza el pago y respóndenos con la referencia para registrarlo. Gracias.'
   );
 }
+
+/** Meses que cubre cada período pagado (para etiquetas; el cálculo real lo hace el servidor). */
+export const cycleMonths: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, SEMIANNUAL: 6, ANNUAL: 12 };
+export const periodLabel: Record<string, string> = {
+  MONTHLY: 'Meses pagados', QUARTERLY: 'Trimestres pagados', SEMIANNUAL: 'Semestres pagados', ANNUAL: 'Años pagados',
+};
+export const formatDate = (value: string | null | undefined, withTime = false) =>
+  value
+    ? new Date(value).toLocaleString('es-DO', {
+        timeZone, day: 'numeric', month: 'long', year: 'numeric',
+        ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+      })
+    : '—';
+export const trialPresets = [1, 3, 7, 14, 30] as const;

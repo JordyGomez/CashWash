@@ -47,6 +47,43 @@ El dominio financiero aplica permisos separados para cobro, parcialidad, descuen
 
 Las invitaciones comerciales reservan los correos fundadores, vinculan el correo del dueño y la licencia, y se entregan una sola vez en el panel autenticado. Los registros sin invitación se rechazan en la API aunque se llame directamente. Los eventos globales de emisión, revocación y activación tienen un registro append-only separado de la auditoría empresarial. Los endpoints `__test` existen únicamente en un proceso de pruebas aislado que escucha en loopback; no se registran en la aplicación ni en producción.
 
+## Revisión 0.9 (2026-11-08)
+
+Cambios de seguridad incluidos:
+- `GET /v1/tenant` dejaba ver el precio de la suscripción a cualquier rol con `tenant.read` (lavadores, cajeros). Ahora `price_minor` y `next_payment_at` solo llegan a quien tiene `tenant.write`. El aviso de pago y `/v1/subscription` siguen la misma regla.
+- Altas públicas (`/v1/auth/signup`, `/v1/auth/owner-access`): validación Zod estricta, contraseñas de 15–128 caracteres con Argon2id, correos fundadores reservados, límite por IP y un tope global de 30 autorregistros por hora (el BFF comparte IP). Una empresa autorregistrada nace sin aprobación y no puede escribir.
+- Códigos de acceso del propietario: 256 bits aleatorios, solo hash en base, 48 horas, un solo uso, revocación al reemitir y nunca para una cuenta ya activa (no sirven como recuperación de cuenta sin verificar identidad).
+- Todas las rutas de plataforma nuevas validan superadmin en el servidor y auditan en `platform_audit_events`; los cambios de licencia van además al historial de la empresa.
+- Ruta de tareas programadas: oculta (404) sin `CRON_SECRET`; comparación en tiempo constante; no está en la lista del BFF.
+- Correos: contenido escapado, sin enlaces de pago ni tokens; el enlace abre CashWash y exige iniciar sesión.
+- Pagos y fiscal: la base impide guardar un número de tarjeta completo (`card_last4`), números de cuenta bancaria completos (`account_last4`) y comprobantes fiscales «aceptados» sin respuesta de la DGII.
+- Purga diaria de sesiones vencidas.
+- Revisión con la skill `security-review` sobre toda la rama: sin hallazgos de severidad alta o media.
+
+Riesgo aceptado por decisión de los propietarios (reconfirmada el 2026-11-08): el login de superadmin sigue **sin segundo factor**. Desde 0.9 esas cuentas también crean empresas, otorgan pruebas y anotan transferencias, así que el impacto de una contraseña filtrada es mayor. Controles compensatorios: contraseñas largas, límite de intentos por cuenta, auditoría de plataforma append-only y sesiones de 8 horas. Recomendación: reactivar TOTP (los secretos siguen cifrados en la base) antes de abrir el autorregistro al público.
+
+Pendiente: verificación de propiedad del correo en el autorregistro (requiere el proveedor de correo), CAPTCHA o similar si aparecen registros automatizados y límites distribuidos entre procesos.
+
+## Eliminación de empresas (0.10)
+
+Solo superadmin, con motivo, nombre exacto y confirmación en dos pasos. Ningún borrado físico: un trigger rechaza `DELETE` en `tenants` y el runtime perdió ese permiso. Una empresa eliminada queda congelada por triggers (empresa y licencia) y no puede recibir un código de acceso nuevo ni activar uno pendiente. El archivo de datos es append-only, excluye contraseñas, secretos TOTP y hashes de invitaciones, y su huella SHA-256 se calcula en la base.
+
+## Modo soporte (0.11)
+
+Decisión de los propietarios: un superadmin puede entrar al panel de cualquier empresa **sin pedir permiso**, pero nunca a escondidas.
+- Motivo obligatorio y duración fija (15, 30, 60 o 120 minutos); una nueva entrada reemplaza la anterior.
+- El negocio ve un ojito en la barra superior mientras dura (quién y hasta cuándo) y conserva el historial de accesos en Configuración. Cada acción queda firmada por «Soporte LosYordis (nombre)» en su auditoría; inicio y fin también quedan en la auditoría de plataforma.
+- Desde 0.13 la cuenta de soporte tiene **todos los permisos del dueño** (equipo, roles, módulos, datos de la empresa, auditoría, suscripción), por decisión de los propietarios. Sigue sin poder cambiar su contraseña, aceptar términos en nombre del dueño, asignarse el rol de propietario ni restablecer la contraseña del dueño. No aparece en el equipo ni cuenta en el límite de personas, y su rol no se puede reutilizar.
+- El token de soporte solo viaja en cookie HttpOnly; la ruta que lo emite no está en la lista cerrada del BFF. Cerrar sesión en modo soporte revoca también la sesión guardada del superadmin.
+- No se puede entrar a empresas eliminadas.
+
+## Licencia automática (0.13)
+
+- La API decide con la hora del servidor: al pasar `expires_at` (o el fin de la gracia) toda escritura responde 403 `LICENSE_READ_ONLY`, aunque el estado guardado aún diga ACTIVE. Nadie tiene que marcarla como vencida.
+- El estado guardado se actualiza solo al entrar el cliente (`/v1/session/context`) o en el mantenimiento programado. El cambio queda en `audit_events` con actor del sistema («Sistema CashWash», `automatic: true`) y en la auditoría de plataforma (`license.auto_expired` / `license.auto_grace`).
+- Los correos de «vencida» y «activada» usan la misma cola segura de los recordatorios (sin duplicados, reintentos, idempotencia del proveedor) y se revalidan antes de enviarse. No contienen enlaces de pago ni tokens.
+- La pantalla de bloqueo es solo de interfaz: la protección real es la del servidor. En modo soporte no se muestra, pero las escrituras siguen bloqueadas igual.
+
 ## Longitud de contraseñas
 
 La longitud la elige cada persona: mínimo 8 caracteres y máximo técnico de 1024, sin exigir mayúsculas, números ni símbolos, y admitiendo espacios y cualquier carácter Unicode. El máximo solo evita el abuso de recursos durante el hash; está muy por encima de cualquier frase legítima y la web lo aplica con el mismo valor que la API, así que ningún formulario recorta lo escrito. Argon2id procesa la contraseña completa, sin truncarla: una prueba comprueba que una frase de 1024 caracteres con el último carácter cambiado se rechaza. Las cuentas de superadmin mantienen 15 caracteres como mínimo, porque desde que se retiró el segundo factor su contraseña es el único factor de acceso a todas las licencias. Los hashes existentes no cambian: las contraseñas actuales siguen funcionando y la política nueva se aplica al registrarse o al cambiar la contraseña.

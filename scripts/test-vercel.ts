@@ -56,7 +56,7 @@ try {
   for (let attempt = 0; attempt < 50; attempt++) {
     try {
       const health = await request('/api/health');
-      if (health.ok) { assert.equal((await health.json()).schemaVersion, 8); ready = true; break; }
+      if (health.ok) { assert.equal((await health.json()).schemaVersion, 13); ready = true; break; }
     } catch { /* Esperar el arranque, con un plazo acotado. */ }
     if (web.exitCode !== null) throw new Error('Next.js terminó antes de estar listo');
     await new Promise((r) => setTimeout(r, 200));

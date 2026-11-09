@@ -117,6 +117,7 @@ try {
   await page
     .getByLabel('Contraseña', { exact: true })
     .fill('Contraseña temporal de prueba ' + randomUUID());
+  await page.getByRole('checkbox', { name: /Acepto los Términos y condiciones/ }).check();
   await page.getByRole('button', { name: 'Activar mi empresa', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'Tu operación, en orden', exact: true }),

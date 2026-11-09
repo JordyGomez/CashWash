@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { canTransition, type WashState } from '@cashwash/shared/operations';
 import {
   api,
@@ -24,16 +25,21 @@ const groups = [
   },
   { key: 'ready', name: 'Listos para entregar', states: ['READY'] },
 ];
+const TodaySummary = dynamic(() => import('./insights').then((m) => m.TodaySummary), { ssr: false });
+const GettingStarted = dynamic(() => import('./insights').then((m) => m.GettingStarted), { ssr: false });
+
 export function Board({
   session,
   branchId,
   onReceive,
+  onNavigate,
   selectedOrder,
   onSelect,
 }: {
   session: Session;
   branchId: string;
   onReceive: () => void;
+  onNavigate?: (view: string) => void;
   selectedOrder: string | null;
   onSelect: (id: string | null) => void;
 }) {
@@ -71,6 +77,8 @@ export function Board({
           )
         }
       />
+      {onNavigate && <GettingStarted session={session} onNavigate={onNavigate} />}
+      {branchId && <TodaySummary session={session} branchId={branchId} />}
       <div className="board-toolbar">
         <div className="search-input">
           <Icon name="search" size={18} />
