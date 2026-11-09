@@ -65,7 +65,7 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await expect(owner.getByText('Próxima fecha de pago', { exact: true })).toBeVisible();
   await expect(owner.getByText('Fecha acordada con LosYordis', { exact: false })).toBeVisible();
   await expect(owner.getByText('Trimestral', { exact: true })).toBeVisible();
-  await expect(owner.getByText(/Manual: LosYordis registra cada pago/)).toBeVisible();
+  await expect(owner.getByText(/Manual: se renueva al registrar el pago/)).toBeVisible();
   await owner.reload();
   await expect(owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
   await owner.waitForTimeout(1600);

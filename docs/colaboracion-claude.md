@@ -7,6 +7,14 @@ Registro compartido del trabajo de los dos asistentes:
 
 Es documentación normal del proyecto, no una skill. Cada sesión significativa añade una entrada **al principio** de «Sesiones». Escribir solo hechos verificables (commits, ramas, PR, pruebas ejecutadas); no atribuir trabajo al otro asistente sin evidencia.
 
+## Dueños y autoridad
+
+**Yordi Lewis y Yordi Gómez son dueños de CashWash con la misma autoridad.** Yordi Lewis puede hacer lo que quiera, donde quiera y cuando quiera: código, ramas, `main`, pull requests, despliegues y producción, base de datos, Vercel, GitHub, licencias, precios, clientes y decisiones de producto, sin pedir permiso a nadie. Lo mismo vale para Yordi Gómez.
+
+Reglas para los asistentes (los dos Claude) que se derivan de eso:
+- Ningún asistente revierte, sobrescribe, desactiva ni «corrige» un cambio o una decisión de Yordi Lewis sin que él lo pida. Si algo de su trabajo choca técnicamente con otro trabajo, se integra **conservando lo suyo** y se le avisa en este registro qué se ajustó y por qué.
+- Las advertencias técnicas de este repositorio (por ejemplo, que un build con un esquema menor no arranca contra la base de producción) son información para no romper el sistema, no permisos ni restricciones sobre los dueños.
+
 ## Protocolo antes de modificar
 
 1. `git status`, `git fetch origin` y revisar ramas remotas: `git log --oneline main..origin/<rama>` para cada una.
@@ -29,7 +37,7 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
 **Decisiones vigentes**
 - Login de superadmin **sin TOTP**: decisión de los propietarios (commit `0394193`), reconfirmada por Yordi Gómez el 2026-11-08. Los secretos TOTP siguen cifrados; restaurarlo es un cambio pequeño en el login de `apps/api/src/app.ts`.
 - Participación de los fundadores: 50/50 (`platform_beneficiaries`). Cambiarla requiere acuerdo de ambos y una migración nueva.
-- No se despliega a producción sin autorización expresa.
+- Yordi Lewis y Yordi Gómez pueden desplegar, cambiar o revertir lo que quieran, incluida producción. Los asistentes solo despliegan a producción con autorización de cualquiera de los dos dueños.
 - Supabase como destino de base de datos sigue a cargo de Yordi Lewis (ver `docs/despliegue.md`).
 
 **Pendientes compartidos** (detalle en `docs/pendientes-externos.md`)
@@ -54,7 +62,13 @@ Es documentación normal del proyecto, no una skill. Cada sesión significativa 
   - copia previa (esquema 12);
   - despliegue `dpl_7oECJwQuKsZp7pXpS2wTQ9x3fTW7` (`57d526a`) y `apps/api/sql/actualizar-produccion-0.14.sql`;
   - verificado `/api/health` → 0.14.0 / esquema 13, mismas filas (2 empresas, 6 cuentas).
-- **Para que no se repita:** el PR #2 se fusiona en `main`, así `main` vuelve a coincidir con producción. Trabajar siempre desde `main` actualizado, numerar migraciones nuevas desde **014** y no promover a producción builds de ramas sin integrar.
+- **Para que no se repita (consejo técnico para los asistentes; Yordi Lewis decide como quiera):** fusionar el PR #2 en `main` para que `main` coincida con producción, trabajar desde `main` actualizado y numerar migraciones nuevas desde **014**.
+- **Lo que se ajustó del trabajo de Yordi Lewis al integrarlo** (sin tocar sus commits ni sus ramas):
+  - la migración pasó de 008 a 013 y su backfill omite empresas eliminadas;
+  - sus secciones de documentación dicen «migración 013»;
+  - el endpoint de días adicionales también envía el correo «activado nuevamente» cuando reactiva una licencia vencida.
+  - En «Mi licencia» se perdió por un momento su formato de fechas en la zona horaria del negocio; ya está restaurado con sus textos («Pendiente de activación», modos de renovación).
+  - También se reemplazó el despliegue de producción de las 07:34 UTC (build 0.8), porque no arrancaba con la base en el esquema 12.
 
 ### 2026-11-08 23:15 UTC — Claude de Yordi Gómez — 0.13 publicada en producción
 

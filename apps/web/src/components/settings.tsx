@@ -101,7 +101,7 @@ export function Settings({
         <div className="settings-grid">
           <section className="surface subscription-panel" id="mi-suscripcion">
             <h2>Mi licencia</h2>
-            <SubscriptionDetails license={details.data.license} subscription={subscription.data} />
+            <SubscriptionDetails license={details.data.license} subscription={subscription.data} timeZone={details.data.tenant.timezone} />
             <p className="help">LosYordis autoriza las renovaciones y los cambios de plan. <a href="/terminos" target="_blank" rel="noreferrer">Ver términos y condiciones</a></p>
           </section>
           <FiscalReadiness />
@@ -413,7 +413,8 @@ export function Settings({
 }
 
 const sourceText = { SCHEDULED: 'Fecha acordada con LosYordis', EXPIRY: 'Coincide con el vencimiento de la licencia' };
-function SubscriptionDetails({ license, subscription }: { license: SettingsData['license']; subscription?: Subscription }) {
+// Fechas en la zona horaria del negocio (trabajo de Yordi Lewis, PR #3).
+function SubscriptionDetails({ license, subscription, timeZone }: { license: SettingsData['license']; subscription?: Subscription; timeZone?: string }) {
   const status = !license.approved
     ? 'Pendiente de aprobación por LosYordis'
     : subscription?.trial
@@ -446,16 +447,14 @@ function SubscriptionDetails({ license, subscription }: { license: SettingsData[
             </dd>
           </div>
         )}
-        <div><dt>{subscription?.trial ? 'Fin de la prueba' : 'Vencimiento de la licencia'}</dt><dd>{new Date(license.expires_at).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>
-        {license.grace_until && <div><dt>Fin de gracia</dt><dd>{new Date(license.grace_until).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
+        <div><dt>{subscription?.trial ? 'Fin de la prueba' : 'Vencimiento de la licencia'}</dt><dd>{formatDateTime(license.expires_at, timeZone)}</dd></div>
+        {license.grace_until && <div><dt>Fin de gracia</dt><dd>{formatDateTime(license.grace_until, timeZone)}</dd></div>}
         {subscription?.autoRenew ? (
           <div><dt>Renovación automática</dt><dd>Activada</dd></div>
-        ) : subscription?.renewalMode === 'AUTOMATIC' ? (
-          <div><dt>Renovación</dt><dd>Automática, sin cargos: la licencia continúa al terminar cada período y LosYordis registra el pago</dd></div>
         ) : (
-          subscription && <div><dt>Renovación</dt><dd>Manual: LosYordis registra cada pago y renueva la licencia</dd></div>
+          <div><dt>Renovación</dt><dd>{renewalModes[license.renewal_mode] ?? license.renewal_mode}</dd></div>
         )}
-        {subscription?.activatedAt && <div><dt>Activada el</dt><dd>{new Date(subscription.activatedAt).toLocaleString('es-DO', { timeZone: 'America/Santo_Domingo' })}</dd></div>}
+        <div><dt>Activada el</dt><dd>{license.activated_at ? formatDateTime(license.activated_at, timeZone) : 'Pendiente de activación'}</dd></div>
         <div><dt>Límites contratados</dt><dd>{license.max_branches} sucursal(es) · {license.max_employees} persona(s), incluido el dueño</dd></div>
       </dl>
       {subscription && subscription.payments.length > 0 && (
