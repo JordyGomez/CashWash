@@ -200,6 +200,8 @@ export async function runMaintenance(db: Database, deps: JobDeps, trigger: 'SCHE
       "DELETE FROM auth_sessions WHERE expires_at < now() - interval '1 day' OR last_seen_at < now() - interval '2 days' RETURNING token_hash"))).length;
     // Contadores de intentos sin actividad ni bloqueo vigente: ya no aportan nada.
     await db.tx((sql) => sql.query("DELETE FROM auth_throttle WHERE updated_at < now() - interval '1 day' AND coalesce(locked_until, now()) <= now()"));
+    // Los intentos fallidos solo cuentan 15 minutos; se conservan un día para revisión y se purgan.
+    await db.tx((sql) => sql.query("DELETE FROM login_failures WHERE failed_at < now() - interval '1 day'"));
     await db.tx((sql) => sql.query('UPDATE platform_job_runs SET finished_at=now(),summary=$2 WHERE id=$1', [runId, JSON.stringify(summary)]));
     return { runId, summary };
   } catch (error) {

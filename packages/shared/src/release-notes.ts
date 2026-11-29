@@ -16,7 +16,7 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const releases: Release[] = [
   {
-    version: '0.15.0',
+    version: '0.16.0',
     date: '29 de noviembre de 2026',
     title: 'Tu cuenta, mejor protegida',
     items: [

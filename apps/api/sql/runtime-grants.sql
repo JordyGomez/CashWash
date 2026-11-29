@@ -56,7 +56,11 @@ REVOKE DELETE, TRUNCATE ON support_sessions FROM cashwash_runtime;
 GRANT SELECT, INSERT ON terms_acceptances TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON terms_acceptances FROM cashwash_runtime;
 
--- 0.15 (migración 014): mínimo privilegio. El runtime solo borra sesiones, precios de servicio
+-- 0.15 (migración 014, Yordi Lewis): intentos fallidos de inicio de sesión; se purgan, no se editan.
+GRANT SELECT, INSERT, DELETE ON login_failures TO cashwash_runtime;
+REVOKE UPDATE, TRUNCATE ON login_failures FROM cashwash_runtime;
+
+-- 0.16 (migración 015): mínimo privilegio. El runtime solo borra sesiones, precios de servicio
 -- reemplazados y contadores de intentos; el resto de datos de negocio nunca se borra.
 REVOKE DELETE, TRUNCATE ON branches, roles, auth_users, licenses, tenant_modules, customers, vehicles, services, wash_workflows, wash_orders FROM cashwash_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON auth_throttle TO cashwash_runtime;

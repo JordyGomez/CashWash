@@ -33,12 +33,14 @@ export function Auth({
   const [mode, setMode] = useState<Mode>('login'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [mfa, setMfa] = useState(false);
+    [mfa, setMfa] = useState(false),
+    [enrollment, setEnrollment] = useState<{ secret: string; uri: string } | null>(null);
   const creating = mode !== 'login';
   function switchTo(next: Mode) {
     setMode(next);
     setError('');
     setMfa(false);
+    setEnrollment(null);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,7 +93,11 @@ export function Auth({
       });
       const result = await response.json();
       if (!response.ok) {
-        if (result.error === 'MFA_REQUIRED') setMfa(true);
+        if (result.error === 'MFA_REQUIRED' || result.error === 'INVALID_MFA') setMfa(true);
+        if (result.error === 'MFA_ENROLLMENT_REQUIRED' && result.enrollment) {
+          setEnrollment(result.enrollment);
+          setMfa(true);
+        }
         throw new Error(result.message ?? 'No pudimos iniciar tu sesión');
       }
       onLogin();
@@ -200,6 +206,31 @@ export function Auth({
                   <a href="/terminos" target="_blank" rel="noreferrer">Términos y condiciones</a> de CashWash
                 </span>
               </label>
+            )}
+            {enrollment && (
+              <div className="notice info" role="status">
+                <p>
+                  <strong>Configura tu autenticador.</strong> En Google Authenticator, Microsoft
+                  Authenticator u otra app, añade una cuenta manual basada en tiempo con esta clave.
+                  Luego escribe el código de 6 dígitos que muestre. La clave caduca en 10 minutos.
+                </p>
+                <Field label="Clave para tu autenticador">
+                  <input readOnly value={enrollment.secret} autoComplete="off" spellCheck={false} />
+                </Field>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(enrollment.secret);
+                    } catch {
+                      setError('No se pudo copiar. Selecciona la clave y cópiala manualmente.');
+                    }
+                  }}
+                >
+                  Copiar clave
+                </button>
+              </div>
             )}
             {mfa && (
               <Field label="Código del autenticador">

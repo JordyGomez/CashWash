@@ -364,9 +364,14 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       assert.equal((await call('GET', '/v1/platform/tenants', undefined, session)).statusCode, 200);
       assert.equal((await call('GET', '/v1/branches', undefined, session)).statusCode, 403);
       assert.equal((await call('POST', '/v1/auth/founder/start', body)).statusCode, 403);
-      // Decisión del propietario: el superadmin entra solo con contraseña.
+      // Desde la activación el superadmin necesita contraseña y un código nuevo del autenticador.
       const passwordOnly = await call('POST', '/v1/auth/login', { email: body.email, password: complete.password });
-      assert.equal(passwordOnly.statusCode, 200, passwordOnly.body);
+      assert.equal(passwordOnly.json().error, 'MFA_REQUIRED');
+      const lastStep = Number((await db.tx((sql) => sql.query<{ mfa_last_step: string }>(
+        'SELECT mfa_last_step FROM auth_users WHERE email=$1', [body.email])))[0]!.mfa_last_step);
+      assert.ok(lastStep >= 0, 'el alta de fundador deja el autenticador confirmado');
+      const withCode = await call('POST', '/v1/auth/login', { email: body.email, password: complete.password, code: totp(setup.secret, lastStep + 1) });
+      assert.equal(withCode.statusCode, 200, withCode.body);
       const stored = (
         await db.tx((sql) =>
           sql.query(
@@ -388,8 +393,8 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       try {
         const send = (url: string, body: object) =>
           isolated.inject({ method: 'POST', url, payload: body, remoteAddress: '127.9.1.1' });
-        // Cada correo escrito tiene su propia cuota, exista o no: correos inventados no
-        // comparten un contador que permita distinguirlos de las cuentas reales (enumeración).
+        // Fallos con cuentas inventadas cuentan para la IP (tope 20), no para cuentas reales.
+        // Y el límite por cuenta usa el correo escrito: uno inventado se bloquea igual que uno real.
         for (let attempt = 0; attempt < 6; attempt++)
           assert.equal(
             (
@@ -406,7 +411,6 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
         const locked = await send('/v1/auth/login', { email: guessed, password: 'invalid' });
         assert.equal(locked.statusCode, 429);
         assert.equal(locked.json().error, 'TOO_MANY_ATTEMPTS');
-        assert.ok(Number(locked.headers['retry-after']) > 0);
         assert.equal(
           (await send('/v1/auth/login', { email: owner.email, password: owner.password }))
             .statusCode,

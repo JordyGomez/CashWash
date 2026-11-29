@@ -1,24 +1,24 @@
-# Despliegue seguro y configuración pendiente — 0.15.0
+# Despliegue seguro y configuración pendiente — 0.16.0
 
 Este documento no contiene credenciales. Yordi Lewis y Yordi Gómez pueden desplegar, migrar o revertir cuando quieran: aquí se describe cómo hacerlo sin cortes, no quién tiene permiso.
 
-## 1. Publicar 0.15 (esquema 13 → 14)
+## 1. Publicar 0.16 (esquema 14 → 15)
 
 1. **Copia previa:** exportar todas las tablas con la conexión de propietario y guardarla fuera del repositorio.
 2. **Despliegue:** crear el despliegue de producción del commit 0.15 y esperar a que esté listo (ver `docs/despliegue.md`).
-3. **Migración:** en ese momento, aplicar `apps/api/sql/actualizar-produccion-0.15.sql` con el rol propietario.
+3. **Migración:** en ese momento, aplicar `apps/api/sql/actualizar-produccion-0.16.sql` con el rol propietario.
    - Es una sola transacción.
-   - Solo se ejecuta si la base está en el esquema 13.
+   - Solo se ejecuta si la base está en el esquema 14.
    - No modifica ni borra datos.
 4. **Verificación:**
-   - `/api/health` debe responder `{"version":"0.15.0","schemaVersion":14}`;
+   - `/api/health` debe responder `{"version":"0.16.0","schemaVersion":15}`;
    - mismas filas en `tenants`, `auth_users` y `licenses`;
    - las cabeceras de `/` deben incluir `Content-Security-Policy` y `Strict-Transport-Security`.
 5. **Sesiones abiertas:** siguen siendo válidas (su `last_seen_at` arranca en el momento de la migración).
 
-**Rollback:** volver al despliegue anterior no basta, porque el build 0.14 exige el esquema 13 y no arranca con el 14. Opciones:
-- Volver a publicar 0.15 (recomendado: la migración solo añade).
-- Revertir la base con la copia previa, o con la restauración puntual de Neon a un momento anterior a la migración, y luego publicar 0.14.
+**Rollback:** volver al despliegue anterior no basta, porque el build 0.15 exige el esquema 14 y no arranca con el 15. Opciones:
+- Volver a publicar 0.16 (recomendado: la migración solo añade).
+- Revertir la base con la copia previa, o con la restauración puntual de Neon a un momento anterior a la migración, y luego publicar 0.15.
 
 ## 2. Variables de entorno
 
@@ -56,12 +56,9 @@ En el DNS del dominio de `EMAIL_FROM`:
 - DMARC: TXT en `_dmarc` con `v=DMARC1; p=quarantine; rua=mailto:<buzón de los dueños>; adkim=s; aspf=s`. Subir a `p=reject` tras dos semanas sin fallos.
 - El remitente debe usar el mismo dominio verificado (alineación).
 
-## 5. Si se reactiva el segundo factor de superadmin
+## 5. Segundo factor de superadmin
 
-Los secretos TOTP siguen cifrados en `auth_users.mfa_secret`. Para reactivarlo:
-1. Pedir el código en `/v1/auth/login` cuando `platform_admin` sea verdadero, con `validTotpStep` y `mfa_last_step` contra la reutilización. La activación de fundadores ya lo hace.
-2. Antes, comprobar que cada fundador conserva su autenticador.
-3. Añadir códigos de recuperación de un solo uso (solo su hash en base).
+Activo desde 0.15 (Yordi Lewis). Si un fundador pierde su autenticador, el otro fundador o el aprovisionamiento (`npm run admin:provision`) restablecen su cuenta. Mejora pendiente: códigos de recuperación de un solo uso.
 
 ## 6. Requisitos para un futuro «olvidé mi contraseña»
 

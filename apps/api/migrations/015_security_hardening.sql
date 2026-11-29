@@ -1,4 +1,4 @@
--- 0.15: endurecimiento de seguridad. Solo añade tablas, columnas, políticas y permisos;
+-- 0.16: endurecimiento de seguridad (se integra con la 014 de Yordi Lewis: MFA y login_failures). Solo añade tablas, columnas, políticas y permisos;
 -- no modifica ni borra datos existentes.
 
 -- Intentos de acceso fallidos, persistentes entre instancias serverless. La clave es un hash
@@ -11,6 +11,11 @@ CREATE TABLE auth_throttle (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX auth_throttle_updated ON auth_throttle(updated_at);
+
+-- Límite por cuenta del login según el correo escrito (hash), exista o no la cuenta: evita que
+-- el bloqueo revele qué correos tienen cuenta. Las filas anteriores conservan su user_id.
+ALTER TABLE login_failures ADD COLUMN account_key text CHECK (account_key IS NULL OR account_key ~ '^[0-9a-f]{64}$');
+CREATE INDEX login_failures_account_ip ON login_failures(account_key, client_ip, failed_at);
 
 -- Registro de seguridad de la plataforma: intentos fallidos, bloqueos, accesos de superadmin.
 -- Append-only; nunca guarda contraseñas, tokens ni IP en claro (solo su hash).

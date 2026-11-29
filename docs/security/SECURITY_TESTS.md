@@ -1,4 +1,4 @@
-# Pruebas de seguridad — 0.15.0 (2026-11-29)
+# Pruebas de seguridad — 0.16.0 (2026-11-29)
 
 Todas se ejecutaron con datos ficticios y bases efímeras (PGlite, PostgreSQL 17 en Docker). No se atacó producción ni servicios externos.
 
@@ -11,7 +11,7 @@ Todas se ejecutaron con datos ficticios y bases efímeras (PGlite, PostgreSQL 17
 | `npm run test:vercel` (runtime integrado de Vercel con PostgreSQL) | Aprobado |
 | `npx playwright test` (Chromium real) | 11/11 |
 | `npm run security` (secretos en archivos e historial + `npm audit`) | Sin hallazgos; 0 vulnerabilidades |
-| Actualización 13→14 sobre una base con datos (script de producción 0.15) | Mismas filas; segunda ejecución rechazada; sesión previa válida; `/health` 0.15.0/14 |
+| Actualización 14→15 sobre una base con datos (script de producción 0.15) | Mismas filas; segunda ejecución rechazada; sesión previa válida; `/health` 0.16.0/15 |
 
 ## Pruebas adversariales (`tests/security-hardening.test.ts`)
 

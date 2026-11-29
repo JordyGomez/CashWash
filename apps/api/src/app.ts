@@ -27,9 +27,11 @@ import { deliverPending } from './reminders.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { renewDue } from './license-periods.js';
 import { registerOperations } from './operations.js';
-import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
+import { checkPassword, decryptSecret, encryptSecret, hashPassword, newPassword, newToken, newTotpSecret, tokenHash, validTotpStep } from './security.js';
+import { accountKey, assertLoginAllowed, clearLoginFailures, recordLoginFailure } from './login-security.js';
+import { platformAudit } from './platform-auth.js';
 import { HttpError, requireValue } from './errors.js';
-import { assertStrongPassword, clearFailures, idleMinutes, lockedFor, loginRules, recordFailure, securityEvent, throttleKey, tooManyAttempts } from './guard.js';
+import { assertStrongPassword, clearFailures, idleMinutes, lockedFor, recordFailure, securityEvent, throttleKey, tooManyAttempts } from './guard.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { appVersion } from '../../../packages/config/src/version.js';
 import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
@@ -144,44 +146,83 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured', email: email.configured ? 'configured' : 'not_configured' } }));
 
   registerOnboarding(app, db, options, currentUser, audit);
-  app.post('/v1/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
-    // Cuota por correo escrito (exista o no la cuenta), para no revelar qué correos existen.
-    const candidate = (request.body as { email?: unknown } | null)?.email;
-    return typeof candidate === 'string' && candidate.length <= 254 ? throttleKey('acct', candidate) : 'login:ip:' + request.ip;
-  } } } }, async (request, reply) => {
+  // Primera capa en memoria, por IP real del cliente. La protección efectiva es el registro
+  // compartido de fallos en la base (login-security.ts), que vale para todas las instancias.
+  app.post('/v1/auth/login', { config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (request: FastifyRequest) => 'login:ip:' + request.ip } } }, async (request, reply) => {
     const body = loginSchema.parse(request.body);
-    const rules = loginRules(body.email, request.ip);
-    // Bloqueo persistente y progresivo por correo y por IP (vale entre instancias serverless).
-    const waiting = await db.tx((sql) => lockedFor(sql, rules));
-    if (waiting > 0) {
-      await securityEvent(db, null, { event: 'auth.login_blocked', outcome: 'BLOCKED', request, details: { seconds: waiting } });
-      throw tooManyAttempts(waiting);
+    const ip = request.ip;
+    type LoginRow = User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number; mfa_pending_secret: string | null; mfa_pending_expires_at: Date | string | null };
+    const user = await db.tx(async (sql) => (await sql.query<LoginRow>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
+    // El límite por cuenta usa el correo escrito, exista o no: así un correo inexistente se
+    // bloquea igual que uno real y el 429 no revela qué cuentas existen.
+    const account = accountKey(body.email);
+    try {
+      await db.tx((sql) => assertLoginAllowed(sql, account, ip));
+    } catch (error) {
+      await securityEvent(db, null, { event: 'auth.login_blocked', outcome: 'BLOCKED', userId: user?.id ?? null, tenantId: user?.tenant_id ?? null, request });
+      throw error;
     }
-    const user = await db.tx(async (sql) => (await sql.query<User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number }>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
     const valid = await checkPassword(user?.password_hash ?? dummyHash, body.password);
     if (!user || !valid) {
-      const locked = await db.tx((sql) => recordFailure(sql, rules));
+      await recordLoginFailure(db, user?.id ?? null, ip, account);
       await securityEvent(db, null, {
-        event: locked.length ? 'auth.login_locked' : 'auth.login_failed', outcome: locked.length ? 'BLOCKED' : 'FAILED',
-        userId: user?.id ?? null, tenantId: user?.tenant_id ?? null, request,
-        details: { knownAccount: Boolean(user), platformAdmin: Boolean(user?.platform_admin), locked },
+        event: 'auth.login_failed', outcome: 'FAILED', userId: user?.id ?? null, tenantId: user?.tenant_id ?? null, request,
+        details: { knownAccount: Boolean(user), platformAdmin: Boolean(user?.platform_admin) },
       });
       throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
     }
     const token = newToken();
-    await db.tx(async (sql) => {
-      // Serializa la sesión con la contraseña verificada y revalida cambios o revocación.
-      // Decisión de los propietarios (reconfirmada el 2026-11-29): las cuentas de superadmin
-      // entran solo con contraseña. Compensan: contraseña de 15+, bloqueo progresivo, inactividad
-      // de 30 minutos y registro de cada acceso en security_events.
-      const latest = requireValue((await sql.query<User & { password_hash: string }>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
+    const outcome = await db.tx(async (sql): Promise<{ kind: 'ok' | 'mfa-required' | 'invalid-mfa' } | { kind: 'enroll'; secret: string }> => {
+      // Serializa el segundo factor y revalida cambios o revocación durante la verificación Argon2.
+      const latest = requireValue((await sql.query<LoginRow>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
       if (latest.password_hash !== user.password_hash) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+      if (latest.platform_admin) {
+        const key = options.mfaKey;
+        if (!key) throw new HttpError(503, 'MFA_NOT_CONFIGURED', 'El segundo factor no está configurado en el servidor');
+        if (Number(latest.mfa_last_step) < 0) {
+          // La cuenta nunca confirmó un código: configura un autenticador nuevo y lo confirma ahora.
+          // No es más débil que la cuenta sin confirmar; una vez confirmado, el código es obligatorio.
+          const pending = latest.mfa_pending_secret && latest.mfa_pending_expires_at &&
+            new Date(latest.mfa_pending_expires_at).getTime() > Date.now() ? latest.mfa_pending_secret : null;
+          if (!pending || !body.code) {
+            const secret = pending ? decryptSecret(pending, key) : newTotpSecret();
+            if (!pending)
+              await sql.query("UPDATE auth_users SET mfa_pending_secret=$1,mfa_pending_expires_at=now()+interval '10 minutes' WHERE id=$2", [encryptSecret(secret, key), user.id]);
+            return { kind: 'enroll', secret };
+          }
+          const step = validTotpStep(decryptSecret(pending, key), body.code, -1);
+          if (step === null) return { kind: 'invalid-mfa' };
+          await sql.query('UPDATE auth_users SET mfa_secret=mfa_pending_secret,mfa_last_step=$1,mfa_pending_secret=NULL,mfa_pending_expires_at=NULL WHERE id=$2', [step, user.id]);
+          await platformAudit(sql, user.id, 'mfa.enrolled', user.id);
+        } else {
+          if (!body.code) return { kind: 'mfa-required' };
+          const step = validTotpStep(decryptSecret(requireValue(latest.mfa_secret, 401, 'MFA_REQUIRED'), key), body.code, Number(latest.mfa_last_step));
+          if (step === null) return { kind: 'invalid-mfa' };
+          await sql.query('UPDATE auth_users SET mfa_last_step=$1 WHERE id=$2', [step, user.id]);
+        }
+      }
+      await clearLoginFailures(sql, account, ip);
       await sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')", [tokenHash(token), user.id]);
-      await clearFailures(sql, rules[0]!.key);
       if (user.platform_admin)
         await securityEvent(null, sql, { event: 'auth.platform_login', outcome: 'SUCCEEDED', userId: user.id, request });
+      return { kind: 'ok' };
     });
     reply.header('Cache-Control', 'no-store');
+    if (outcome.kind === 'enroll')
+      return reply.code(401).send({
+        error: 'MFA_ENROLLMENT_REQUIRED',
+        message: 'Configura tu autenticador: añade esta clave y escribe el código de 6 dígitos.',
+        enrollment: {
+          secret: outcome.secret,
+          uri: 'otpauth://totp/CashWash:' + encodeURIComponent(user.email) + '?secret=' + outcome.secret + '&issuer=CashWash',
+        },
+      });
+    if (outcome.kind === 'mfa-required') throw new HttpError(401, 'MFA_REQUIRED', 'Introduce el código de tu autenticador');
+    if (outcome.kind === 'invalid-mfa') {
+      await recordLoginFailure(db, user.id, ip, account);
+      await securityEvent(db, null, { event: 'auth.mfa_failed', outcome: 'FAILED', userId: user.id, request });
+      throw new HttpError(401, 'INVALID_MFA', 'Código inválido o ya utilizado');
+    }
     return { token, expiresIn: 28800, mustChangePassword: user.must_change_password };
   });
   app.get('/v1/me', async (request) => { const user = await currentUser(request, true); return { id: user.id, email: user.email, name: user.display_name, tenantId: user.tenant_id, branchId: user.branch_id, platformAdmin: user.platform_admin, mustChangePassword: user.must_change_password }; });

@@ -1,4 +1,4 @@
-# Lista de controles de seguridad — 0.15.0 (2026-11-29)
+# Lista de controles de seguridad — 0.16.0 (2026-11-29)
 
 Estados:
 - **IMPLEMENTADO Y VERIFICADO:** hay una prueba que lo demuestra (ver `SECURITY_TESTS.md`).
@@ -30,7 +30,7 @@ En la columna «Estado», «VERIFICADO» abrevia «IMPLEMENTADO Y VERIFICADO».
 | Prototype Pollution | VERIFICADO (revisión) | Fastify rechaza `__proto__`; Zod estricto crea objetos nuevos |
 | Insecure Deserialization | NO APLICA | Solo JSON a datos planos |
 | Session Hijacking / Fixation | VERIFICADO | Token aleatorio emitido por el servidor en cada login, cookie HttpOnly, inactividad |
-| Credential Stuffing / Fuerza bruta | VERIFICADO | `auth_throttle` por correo e IP con espera progresiva |
+| Credential Stuffing / Fuerza bruta | VERIFICADO | `login_failures` (5 por cuenta e IP, 20 por IP) y `auth_throttle` en el cambio de contraseña |
 | Enumeración de usuarios | VERIFICADO | Respuestas y bloqueos idénticos (`security-hardening.test.ts`, `security.spec.ts`) |
 | Manipulación de parámetros, precios y totales | VERIFICADO | Precios del catálogo del servidor; `totalMinor` rechazado; pruebas de cotización existentes |
 | Condiciones de carrera | VERIFICADO | `FOR UPDATE` y versión optimista; pruebas de concurrencia existentes |
@@ -60,7 +60,7 @@ En la columna «Estado», «VERIFICADO» abrevia «IMPLEMENTADO Y VERIFICADO».
 
 | Control | Estado | Evidencia |
 | --- | --- | --- |
-| RLS en todas las tablas con `tenant_id` | VERIFICADO | Migración 014 completa las 5 que faltaban; prueba RLS global |
+| RLS en todas las tablas con `tenant_id` | VERIFICADO | Migración 015 completa las 5 que faltaban; prueba RLS global |
 | `tenant_id` nunca tomado del cliente | VERIFICADO | Se usa el de la sesión; `tenantId` en el cuerpo → 400 |
 | Búsquedas, exportaciones y trabajos en segundo plano | VERIFICADO | Trabajos recorren empresa por empresa con su contexto RLS; el archivo de eliminación es solo superadmin |
 | Caché | VERIFICADO | `Cache-Control: no-store` en `/api/*`; sin caché compartida |
@@ -76,8 +76,8 @@ En la columna «Estado», «VERIFICADO» abrevia «IMPLEMENTADO Y VERIFICADO».
 | Detección de anomalías | IMPLEMENTADO, PENDIENTE DE VERIFICACIÓN | Eventos en `security_events` visibles en `/superadmin`; sin alertas automáticas (no hay canal configurado) |
 | Contraseñas comunes o comprometidas | VERIFICADO (comunes) / PENDIENTE (comprometidas) | Lista local; la consulta a bases de filtraciones (HIBP) enviaría datos a un tercero y no se activó sin autorización |
 | Compatibilidad con gestores, sin truncado | VERIFICADO | Hasta 1024 caracteres, sin reglas de composición; prueba de no truncado existente |
-| MFA obligatorio para superadmin | RIESGO ACEPTADO | Decisión de los propietarios (2026-11-08, reconfirmada el 2026-11-29). Los secretos TOTP siguen cifrados; reactivarlo es un cambio pequeño |
-| MFA para roles sensibles y recuperación de MFA | PENDIENTE | Depende de la decisión anterior |
+| MFA obligatorio para superadmin | VERIFICADO | Reactivado por Yordi Lewis en 0.15 (PR #4): TOTP obligatorio, protección contra reutilizar un código, alta guiada (`superadmin-security.test.ts`) |
+| MFA para roles sensibles y recuperación de MFA | PENDIENTE | Dueños de empresa sin MFA. Sin códigos de recuperación: si un fundador pierde su autenticador, el otro fundador o el aprovisionamiento lo restablecen |
 | Configuración que no puede bajar los mínimos | VERIFICADO | Mínimos en código compartido (8 / 15 superadmin), no configurables |
 | Contraseñas nunca en claro ni en registros | VERIFICADO | Logger con redacción; eventos sin contraseñas (prueba) |
 

@@ -1,4 +1,4 @@
-# Cambios de seguridad — 0.15.0 (2026-11-29)
+# Cambios de seguridad — 0.16.0 (2026-11-29)
 
 Sin rediseño, sin funciones comerciales nuevas y sin cambios en precios, licencias ni lógica fiscal. La interfaz solo cambió en un punto: la lista de eventos de seguridad en `/superadmin` → Auditoría, imprescindible para que el monitoreo sea utilizable. No se borró ningún dato.
 
@@ -6,11 +6,11 @@ Sin rediseño, sin funciones comerciales nuevas y sin cambios en precios, licenc
 
 | Archivo | Cambio |
 | --- | --- |
-| `apps/api/migrations/014_security_hardening.sql` (nuevo) | Tablas `auth_throttle` (bloqueo persistente; claves solo como hash) y `security_events` (append-only por trigger, con IP como hash). Columna `auth_sessions.last_seen_at`. Política RLS `tenant_context_guard` con FORCE en `auth_users`, `access_invitations`, `payment_reminders`, `revenue_allocations` y `tenant_deletions`. Solo añade: no modifica ni borra filas |
+| `apps/api/migrations/015_security_hardening.sql` (nuevo) | Tablas `auth_throttle` (bloqueo persistente; claves solo como hash) y `security_events` (append-only por trigger, con IP como hash). Columna `auth_sessions.last_seen_at`. Política RLS `tenant_context_guard` con FORCE en `auth_users`, `access_invitations`, `payment_reminders`, `revenue_allocations` y `tenant_deletions`. Solo añade: no modifica ni borra filas |
 | `apps/api/sql/runtime-grants.sql` | Revoca DELETE/TRUNCATE del runtime en `branches`, `roles`, `auth_users`, `licenses`, `tenant_modules`, `customers`, `vehicles`, `services`, `wash_workflows` y `wash_orders`. Concede lo mínimo en las tablas nuevas |
-| `apps/api/sql/actualizar-produccion-0.15.sql` (nuevo, generado) | Script de una transacción para producción, solo desde el esquema 13 |
+| `apps/api/sql/actualizar-produccion-0.16.sql` (nuevo, generado) | Script de una transacción para producción, solo desde el esquema 14 |
 | `apps/api/src/database.ts` | `schemaVersion` 14; `requireTls()` impide arrancar en producción con una base remota sin `sslmode` seguro |
-| `scripts/build-upgrade-sql.mjs` | Conoce la migración 014 |
+| `scripts/build-upgrade-sql.mjs` | Conoce la migración 015 |
 
 ## API
 
@@ -37,7 +37,7 @@ Sin rediseño, sin funciones comerciales nuevas y sin cambios en precios, licenc
 
 | Paquete | Antes | Después | Motivo |
 | --- | --- | --- | --- |
-| `next` | 16.4.2 | 16.4.6 | 7 avisos de seguridad; 16.4.2 ya no construía (`SecurityFatalError`) |
+| `next` | 16.4.2 | 16.4.6 | 7 avisos de seguridad; en este entorno 16.4.2 ya no construía (`SecurityFatalError`) |
 | `tsx` (desarrollo) | 4.21.0 | 4.23.15 | Trae esbuild 0.28.2 (aviso bajo en 0.27.x) |
 
 `npm audit` antes: 1 moderada y 1 baja. Después: 0. No se añadió ninguna dependencia nueva.
@@ -48,7 +48,7 @@ Sin rediseño, sin funciones comerciales nuevas y sin cambios en precios, licenc
 | --- | --- |
 | `.github/workflows/ci.yml` | Job `security` previo a las pruebas: secretos (archivos e historial), `npm audit --audit-level=moderate` y `npm audit signatures` |
 | `scripts/scan-secrets.mjs` (nuevo) | Escáner sin dependencias; nunca imprime el secreto completo |
-| `package.json` | Scripts `security` y `sbom`; versión 0.15.0 |
+| `package.json` | Scripts `security` y `sbom`; versión 0.16.0 |
 | `docs/security/*` (nuevo) | Auditoría, lista de controles, pruebas, cambios, despliegue y SBOM CycloneDX |
 | `packages/shared/src/release-notes.ts` | Novedades 0.15 en lenguaje sencillo: cierre por inactividad, contraseñas más seguras y freno a los intentos |
 

@@ -4,9 +4,9 @@ import type { Database, Sql } from './database.js';
 import { HttpError } from './errors.js';
 import { passwordWeakness } from '../../../packages/shared/src/passwords.js';
 
-// Protección de autenticación persistente (sirve entre instancias serverless, a diferencia del
-// límite en memoria de @fastify/rate-limit): bloqueo progresivo por cuenta y por IP, sin revelar
-// si una cuenta existe, y registro de eventos de seguridad sin datos sensibles en claro.
+// Bloqueo persistente y progresivo para acciones sensibles distintas del login (cambio de
+// contraseña, recuperación): el login usa login_failures (login-security.ts, migración 014).
+// También registra eventos de seguridad sin datos sensibles en claro.
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 /** Hash con prefijo de propósito: «acct» (correo), «ip», «pwd» (cambio de contraseña), «uid». */
@@ -15,16 +15,6 @@ export const ipHash = (ip: string) => sha('ip|' + ip);
 
 export type ThrottleRule = { key: string; threshold: number; baseSeconds: number; maxSeconds: number };
 const windowMinutes = 15;
-
-/** Reglas del login: 5 fallos por correo y 30 por IP en 15 minutos; luego espera creciente. */
-export function loginRules(email: string, ip: string): ThrottleRule[] {
-  const rules: ThrottleRule[] = [{ key: throttleKey('acct', email), threshold: 5, baseSeconds: 60, maxSeconds: 1800 }];
-  // Sin IP real (loopback: desarrollo o BFF sin proxy de confianza) todas las personas compartirían
-  // la misma IP; bloquearla dejaría fuera a todos. En ese caso solo se aplica la regla por cuenta.
-  if (!loopback(ip)) rules.push({ key: throttleKey('ip', ip), threshold: 30, baseSeconds: 300, maxSeconds: 3600 });
-  return rules;
-}
-export const loopback = (ip: string) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip);
 
 /** Segundos que faltan del bloqueo más largo vigente (0 = puede intentarlo). */
 export async function lockedFor(sql: Sql, rules: ThrottleRule[]) {

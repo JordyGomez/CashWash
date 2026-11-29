@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:db53f8e7-10b0-4fdd-aec5-7b7bcd29d3c6",
+  "serialNumber": "urn:uuid:9c7a4b67-dbcd-4c3c-911d-a37bbfa3b4c8",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-29T05:18:36.815Z",
+    "timestamp": "2026-11-29T05:29:21.826Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,12 +19,12 @@
       }
     ],
     "component": {
-      "bom-ref": "cashwash@0.15.0",
+      "bom-ref": "cashwash@0.16.0",
       "type": "library",
       "name": "CashWash",
-      "version": "0.15.0",
+      "version": "0.16.0",
       "scope": "required",
-      "purl": "pkg:npm/cashwash@0.15.0",
+      "purl": "pkg:npm/cashwash@0.16.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -40,12 +40,12 @@
   },
   "components": [
     {
-      "bom-ref": "@cashwash/web@0.15.0",
+      "bom-ref": "@cashwash/web@0.16.0",
       "type": "library",
       "name": "web",
-      "version": "0.15.0",
+      "version": "0.16.0",
       "scope": "required",
-      "purl": "pkg:npm/%40cashwash/web@0.15.0",
+      "purl": "pkg:npm/%40cashwash/web@0.16.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4229,9 +4229,9 @@
   ],
   "dependencies": [
     {
-      "ref": "cashwash@0.15.0",
+      "ref": "cashwash@0.16.0",
       "dependsOn": [
-        "@cashwash/web@0.15.0",
+        "@cashwash/web@0.16.0",
         "@cashwash/shared@0.4.0",
         "@cashwash/config@0.4.0",
         "@electric-sql/pglite@0.5.11",
@@ -4244,7 +4244,7 @@
       ]
     },
     {
-      "ref": "@cashwash/web@0.15.0",
+      "ref": "@cashwash/web@0.16.0",
       "dependsOn": [
         "@cashwash/shared@0.4.0",
         "@cashwash/config@0.4.0",

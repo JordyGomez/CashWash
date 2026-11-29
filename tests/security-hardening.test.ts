@@ -100,7 +100,7 @@ test('auditoría de seguridad: aislamiento, autenticación, sesiones y mínimo p
     await assert.rejects(db.tx((sql) => sql.query('UPDATE security_events SET outcome=$1', ['SUCCEEDED'])), /append-only|inmutable|not allowed|permission denied/i);
   });
 
-  await t.test('login: bloqueo progresivo, sin enumeración, IP falsificada ignorada', async () => {
+  await t.test('login: bloqueo persistente, sin enumeración, IP falsificada ignorada', async () => {
     const ip = '10.200.1.1';
     const fail = (email: string, from = ip, headers: Record<string, string> = {}) => call('POST', '/v1/auth/login', { email, password: 'Contraseña equivocada 99' }, null, { ip: from, headers });
     // Cuenta real y correo inexistente responden igual en cada fase.
@@ -113,12 +113,13 @@ test('auditoría de seguridad: aislamiento, autenticación, sesiones y mínimo p
     const [realLocked, fakeLocked] = [await fail(A.email), await fail(ghost)];
     assert.equal(realLocked.statusCode, 429); assert.equal(fakeLocked.statusCode, 429);
     assert.equal(realLocked.json().error, fakeLocked.json().error);
-    // Ni siquiera la contraseña correcta entra durante el bloqueo; otra cuenta no se ve afectada.
+    // Desde la IP atacante ni la contraseña correcta entra; desde otra IP el dueño real sí
+    // (el bloqueo por cuenta va ligado a la IP: nadie puede dejar fuera a otra persona).
     assert.equal((await call('POST', '/v1/auth/login', { email: A.email, password }, null, { ip })).statusCode, 429);
-    assert.equal((await call('POST', '/v1/auth/login', { email: B.email, password }, null, { ip: '10.201.1.1' })).statusCode, 200);
-    // El bloqueo es persistente (en la base), no depende de la memoria del proceso.
-    const row = (await db.tx((sql) => sql.query<{ locked: boolean }>("SELECT locked_until > now() AS locked FROM auth_throttle WHERE key LIKE 'acct:%' AND failures >= 5 ORDER BY updated_at DESC LIMIT 1")))[0];
-    assert.equal(row?.locked, true);
+    assert.equal((await call('POST', '/v1/auth/login', { email: A.email, password }, null, { ip: '10.201.1.1' })).statusCode, 200);
+    // El bloqueo es persistente (en la base, login_failures), no depende de la memoria del proceso.
+    const rows = await db.tx((sql) => sql.query<{ n: number }>("SELECT count(*)::int AS n FROM login_failures WHERE client_ip=$1 AND account_key IS NOT NULL", [ip]));
+    assert.ok(rows[0]!.n >= 10);
     // X-Forwarded-For desde una IP que no es el BFF se ignora: el evento guarda la IP real.
     await fail(randomUUID() + '@example.test', '10.202.2.2', { 'x-forwarded-for': '1.2.3.4' });
     const hashOf = (value: string) => createHash('sha256').update('ip|' + value).digest('hex');

@@ -5,7 +5,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 const read = (p) => readFile(new URL('../' + p, import.meta.url), 'utf8');
 const migrations = ['001_platform', '002_wash_operations', '003_cash_payments', '004_controlled_access', '005_license_commercial_terms',
-  '006_wash_bays', '007_subscription_payments', '008_platform_commercial', '009_tenant_deletion', '010_support_sessions', '011_terms_release_notes', '012_terms_revision', '013_license_periods', '014_security_hardening'];
+  '006_wash_bays', '007_subscription_payments', '008_platform_commercial', '009_tenant_deletion', '010_support_sessions', '011_terms_release_notes', '012_terms_revision', '013_license_periods', '014_superadmin_mfa_login_throttle', '015_security_hardening'];
 const from = Number(process.argv[2] ?? 6), to = Number(process.argv[3] ?? 8);
 const output = process.argv[4] ?? 'apps/api/sql/actualizar-produccion-0.9.sql';
 const steps = [];

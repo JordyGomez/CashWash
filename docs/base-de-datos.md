@@ -1,6 +1,6 @@
 # Base de datos de CashWash
 
-Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 14 (migraciones `001` a `014` en `apps/api/migrations/`).
+Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 15 (migraciones `001` a `015` en `apps/api/migrations/`).
 
 ## Ideas clave antes de empezar
 
@@ -213,9 +213,10 @@ Detectados y documentados, sin cambio por ahora:
 4. Actualiza `tests/migration.test.ts` (lista de versiones), este documento y `docs/modelo-datos.md`.
 5. Ejecuta `npm run check` y `npm run test:postgres`.
 
-## Seguridad (0.15, migración 014)
+## Seguridad (0.16, migración 015)
 
-- **`auth_throttle`:** contadores de intentos fallidos. Su clave es el hash de un correo, una IP o un usuario, nunca el valor en claro. `locked_until` es el fin del bloqueo. El mantenimiento diario purga los contadores inactivos.
+- **`login_failures.account_key`:** hash del correo escrito; el límite por cuenta del login lo usa, exista o no la cuenta.
+- **`auth_throttle`:** contadores de intentos fallidos de acciones distintas del login (cambio de contraseña). Su clave es el hash de un correo, una IP o un usuario, nunca el valor en claro. `locked_until` es el fin del bloqueo. El mantenimiento diario purga los contadores inactivos.
 - **`security_events`:** registro append-only de seguridad (inicios fallidos, bloqueos, entradas de superadmin). Guarda la IP solo como hash y nunca contraseñas ni tokens. Lo lee solo el superadmin.
 - **`auth_sessions.last_seen_at`:** la API rechaza sesiones sin uso en 30 minutos (superadmin) o 2 horas (resto).
 - **RLS `tenant_context_guard`** en `auth_users`, `access_invitations`, `payment_reminders`, `revenue_allocations` y `tenant_deletions`:
