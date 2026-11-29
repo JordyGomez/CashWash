@@ -7,6 +7,7 @@ import {
   sessionCookie,
   upstream,
   validateMutation,
+  clientIp,
 } from '../../../../lib/server';
 
 const objectId = '[0-9a-f-]{36}';
@@ -77,6 +78,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
       body,
       token,
       idempotencyKey: request.headers.get('idempotency-key') ?? undefined,
+      clientIp: clientIp(request),
     });
     const text = result.status === 204 ? null : await result.text();
     const response = new NextResponse(text, {

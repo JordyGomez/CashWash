@@ -27,7 +27,9 @@ import { deliverPending } from './reminders.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { renewDue } from './license-periods.js';
 import { registerOperations } from './operations.js';
-import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
+import { checkPassword, decryptSecret, encryptSecret, hashPassword, newPassword, newToken, newTotpSecret, tokenHash, validTotpStep } from './security.js';
+import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from './login-security.js';
+import { platformAudit } from './platform-auth.js';
 import { HttpError, requireValue } from './errors.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { appVersion } from '../../../packages/config/src/version.js';
@@ -53,7 +55,7 @@ export type AppOptions = {
 };
 export async function buildApp(db: Database, options: AppOptions = {}) {
   const email = options.email ?? unconfiguredEmail, appOrigin = options.appOrigin ?? 'http://127.0.0.1:3000';
-  const app = Fastify({ logger: options.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'], level: 'info' } : false, bodyLimit: 32768, trustProxy: false });
+  const app = Fastify({ logger: options.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'], level: 'info' } : false, bodyLimit: 32768, trustProxy: ['127.0.0.1', '::1'] });
   await app.register(helmet);
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute', keyGenerator: async (request) => {
     // El BFF comparte IP con otros navegadores: una sesión válida tiene su propia cuota.
@@ -116,30 +118,68 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured', email: email.configured ? 'configured' : 'not_configured' } }));
 
   registerOnboarding(app, db, options, currentUser, audit);
-  app.post('/v1/auth/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
-    // Los navegadores comparten la IP del BFF. Una cuenta existente tiene su
-    // propia cuota; correos inventados comparten la cuota anónima del servidor.
-    const candidate = (request.body as { email?: unknown } | null)?.email;
-    const user = typeof candidate === 'string' && candidate.length <= 254
-      ? await db.tx(async (sql) => (await sql.query('SELECT id FROM auth_users WHERE email=$1 AND active', [candidate.toLowerCase()]))[0])
-      : undefined;
-    return user ? 'login:user:' + user.id : 'login:ip:' + request.ip;
-  } } } }, async (request, reply) => {
+  // Primera capa en memoria, por IP real del cliente. La protección efectiva es el registro
+  // compartido de fallos en la base (login-security.ts), que vale para todas las instancias.
+  app.post('/v1/auth/login', { config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (request: FastifyRequest) => 'login:ip:' + request.ip } } }, async (request, reply) => {
     const body = loginSchema.parse(request.body);
-    const user = await db.tx(async (sql) => (await sql.query<User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number }>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
+    const ip = request.ip;
+    type LoginRow = User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number; mfa_pending_secret: string | null; mfa_pending_expires_at: Date | string | null };
+    const user = await db.tx(async (sql) => (await sql.query<LoginRow>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
+    await db.tx((sql) => assertLoginAllowed(sql, user?.id ?? null, ip));
     const valid = await checkPassword(user?.password_hash ?? dummyHash, body.password);
-    if (!user || !valid) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+    if (!user || !valid) {
+      await recordLoginFailure(db, user?.id ?? null, ip);
+      throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+    }
     const token = newToken();
-    await db.tx(async (sql) => {
-      // Serializa la sesión con la contraseña verificada y revalida cambios o revocación.
-      // Decisión del propietario: las cuentas de superadmin entran solo con contraseña.
-      // El secreto TOTP sigue cifrado en la base y la activación de fundadores aún lo exige;
-      // restaurar la verificación TOTP de login en este punto la reactiva.
-      const latest = requireValue((await sql.query<User & { password_hash: string }>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
+    const outcome = await db.tx(async (sql): Promise<{ kind: 'ok' | 'mfa-required' | 'invalid-mfa' } | { kind: 'enroll'; secret: string }> => {
+      // Serializa el segundo factor y revalida cambios o revocación durante la verificación Argon2.
+      const latest = requireValue((await sql.query<LoginRow>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
       if (latest.password_hash !== user.password_hash) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+      if (latest.platform_admin) {
+        const key = options.mfaKey;
+        if (!key) throw new HttpError(503, 'MFA_NOT_CONFIGURED', 'El segundo factor no está configurado en el servidor');
+        if (Number(latest.mfa_last_step) < 0) {
+          // La cuenta nunca confirmó un código: configura un autenticador nuevo y lo confirma ahora.
+          // No es más débil que la cuenta sin confirmar; una vez confirmado, el código es obligatorio.
+          const pending = latest.mfa_pending_secret && latest.mfa_pending_expires_at &&
+            new Date(latest.mfa_pending_expires_at).getTime() > Date.now() ? latest.mfa_pending_secret : null;
+          if (!pending || !body.code) {
+            const secret = pending ? decryptSecret(pending, key) : newTotpSecret();
+            if (!pending)
+              await sql.query("UPDATE auth_users SET mfa_pending_secret=$1,mfa_pending_expires_at=now()+interval '10 minutes' WHERE id=$2", [encryptSecret(secret, key), user.id]);
+            return { kind: 'enroll', secret };
+          }
+          const step = validTotpStep(decryptSecret(pending, key), body.code, -1);
+          if (step === null) return { kind: 'invalid-mfa' };
+          await sql.query('UPDATE auth_users SET mfa_secret=mfa_pending_secret,mfa_last_step=$1,mfa_pending_secret=NULL,mfa_pending_expires_at=NULL WHERE id=$2', [step, user.id]);
+          await platformAudit(sql, user.id, 'mfa.enrolled', user.id);
+        } else {
+          if (!body.code) return { kind: 'mfa-required' };
+          const step = validTotpStep(decryptSecret(requireValue(latest.mfa_secret, 401, 'MFA_REQUIRED'), key), body.code, Number(latest.mfa_last_step));
+          if (step === null) return { kind: 'invalid-mfa' };
+          await sql.query('UPDATE auth_users SET mfa_last_step=$1 WHERE id=$2', [step, user.id]);
+        }
+      }
+      await clearLoginFailures(sql, user.id, ip);
       await sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')", [tokenHash(token), user.id]);
+      return { kind: 'ok' };
     });
     reply.header('Cache-Control', 'no-store');
+    if (outcome.kind === 'enroll')
+      return reply.code(401).send({
+        error: 'MFA_ENROLLMENT_REQUIRED',
+        message: 'Configura tu autenticador: añade esta clave y escribe el código de 6 dígitos.',
+        enrollment: {
+          secret: outcome.secret,
+          uri: 'otpauth://totp/CashWash:' + encodeURIComponent(user.email) + '?secret=' + outcome.secret + '&issuer=CashWash',
+        },
+      });
+    if (outcome.kind === 'mfa-required') throw new HttpError(401, 'MFA_REQUIRED', 'Introduce el código de tu autenticador');
+    if (outcome.kind === 'invalid-mfa') {
+      await recordLoginFailure(db, user.id, ip);
+      throw new HttpError(401, 'INVALID_MFA', 'Código inválido o ya utilizado');
+    }
     return { token, expiresIn: 28800, mustChangePassword: user.must_change_password };
   });
   app.get('/v1/me', async (request) => { const user = await currentUser(request, true); return { id: user.id, email: user.email, name: user.display_name, tenantId: user.tenant_id, branchId: user.branch_id, platformAdmin: user.platform_admin, mustChangePassword: user.must_change_password }; });

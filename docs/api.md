@@ -7,7 +7,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | GET /health | Estado de conexión/esquema |
 | GET / | Branding y estado no configurado de integraciones |
 | POST /v1/auth/register | invitationCode, email, password (8–1024), businessName, ownerName → tenantId, userId, branchId |
-| POST /v1/auth/login | email, password, code TOTP cuando aplica → token, expiresIn, mustChangePassword |
+| POST /v1/auth/login | email, password, code TOTP (obligatorio para superadmin) → token, expiresIn, mustChangePassword. Errores: 401 INVALID_CREDENTIALS, MFA_REQUIRED, INVALID_MFA, MFA_ENROLLMENT_REQUIRED (incluye `enrollment.secret` y `enrollment.uri` otpauth para una cuenta sin autenticador confirmado); 429 TOO_MANY_ATTEMPTS (5 fallos por cuenta e IP o 20 por IP en 15 minutos); 503 MFA_NOT_CONFIGURED |
 | GET /v1/me | Identidad y alcance autenticados |
 | GET /v1/session/context | Usuario propio, empresa mínima, permisos, licencia y módulos efectivos; no-store |
 | POST /v1/auth/logout | Revoca el token actual |

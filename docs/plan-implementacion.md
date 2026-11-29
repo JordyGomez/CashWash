@@ -79,10 +79,16 @@ Pendientes: cobro automático con un proveedor, recordatorios enviados desde el 
 
 Hecho: autorregistro con licencia pendiente, creación asistida con código de acceso, rechazo de registros, pruebas gratis (otorgar/extender/finalizar/convertir), ciclos trimestral y semestral, próxima fecha de pago separada del vencimiento, Mi licencia ampliada y aviso discreto, recordatorios por correo con cola, reintentos y cron, reparto 50/50 con anotación de transferencias, métricas y auditoría de plataforma, preparación e-CF (validadores, servicios, estructuras) y terminales (registro e interfaz, sin cobros). Pulido visual con CSS.
 
-Pendiente: credenciales de correo y `CRON_SECRET`, verificación de correo en el autorregistro, cobro recurrente con AZUL o CardNET, emisión e-CF real, adaptadores de terminal y CashWash Bridge, segundo factor de superadmin (decisión de los propietarios), recibos de suscripción y asesoría fiscal/legal del reparto.
+Pendiente: credenciales de correo y `CRON_SECRET`, verificación de correo en el autorregistro, cobro recurrente con AZUL o CardNET, emisión e-CF real, adaptadores de terminal y CashWash Bridge, recibos de suscripción y asesoría fiscal/legal del reparto.
 
 ## Contraseñas flexibles, navegación y vigencia de licencias (migración 013, 0.14)
 
 Contraseñas de 8 a 1024 caracteres sin reglas de composición, con la misma política en la web y la API y 15 como mínimo para superadmin. Los paneles de `/superadmin` se abren desde su inicio y cada cambio de sección vuelve arriba tras renderizar la vista nueva, también al crear una orden desde Recepción. Las licencias registran su activación real y calculan el vencimiento en la zona horaria del negocio, con ciclos mensual, trimestral, semestral y anual, renovación manual o automática sin duplicados, días adicionales concedidos por el superadmin, zona horaria editable e historial por tipo de evento. Esquema 13 (originalmente 008 en `main`, renumerada al integrarse).
 
 Pendientes: avisos enviados desde el sistema antes del vencimiento, historial de pagos visible para el propietario, recibos imprimibles y facturación fiscal.
+
+## 0.15 — segundo factor del superadmin y límite de intentos
+
+Hecho: TOTP obligatorio de nuevo en el login de superadmin, con alta guiada para cuentas sin autenticador confirmado; límite de intentos de login guardado en la base (por cuenta e IP y por IP) con la IP real del cliente; migración 014.
+
+Pendiente: recuperación de MFA sin el operador de la base, códigos de respaldo y límites compartidos para el resto de rutas.

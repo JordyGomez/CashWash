@@ -3,6 +3,17 @@ import { NextRequest, NextResponse } from 'next/server';
 export const sessionCookie = 'cashwash_session';
 /** Sesión del superadmin guardada mientras está en modo soporte dentro de una empresa. */
 export const supportReturnCookie = 'cashwash_support_return';
+/**
+ * IP real del cliente para el límite de intentos. Solo se confía en ella dentro de Vercel, cuya
+ * red fija estas cabeceras y sustituye las que envíe el navegador. Fuera de Vercel no se usa:
+ * una cabecera así la podría escribir cualquiera.
+ */
+export function clientIp(request: NextRequest) {
+  if (process.env.VERCEL !== '1') return undefined;
+  const value = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0];
+  const ip = value?.trim();
+  return ip && /^[0-9A-Fa-f:.]{3,45}$/.test(ip) ? ip : undefined;
+}
 export function webOrigin() {
   const vercelHost = process.env.VERCEL_ENV === 'production'
     ? process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -64,13 +75,13 @@ export async function boundedBody(request: NextRequest) {
 }
 export async function upstream(
   path: string,
-  options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; clientIp?: string } = {},
 ) {
   return apiRequest('/v1/' + path, options);
 }
 export async function apiRequest(
   path: string,
-  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; extraHeaders?: Record<string, string> } = {},
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; extraHeaders?: Record<string, string>; clientIp?: string } = {},
 ) {
   const headers = {
     ...(options.extraHeaders ?? {}),
@@ -86,6 +97,8 @@ export async function apiRequest(
       url: path,
       headers,
       payload: options.body,
+      // En el mismo proceso, la IP del cliente se pasa como dirección de origen: no es falsificable.
+      ...(options.clientIp ? { remoteAddress: options.clientIp } : {}),
     });
     return new Response(result.statusCode === 204 ? null : result.body, {
       status: result.statusCode,
@@ -107,7 +120,8 @@ export async function apiRequest(
     throw new Error('Origen API no válido');
   return fetch(origin.origin + path, {
     method: options.method ?? 'GET',
-    headers,
+    // La API solo acepta esta cabecera cuando la petición llega desde la propia máquina (loopback).
+    headers: options.clientIp ? { ...headers, 'x-forwarded-for': options.clientIp } : headers,
     body: options.body,
     redirect: 'error',
     cache: 'no-store',

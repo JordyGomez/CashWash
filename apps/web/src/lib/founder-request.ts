@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { boundedBody, jsonError, serviceUnavailable, upstream, validateMutation } from './server';
+import { boundedBody, clientIp, jsonError, serviceUnavailable, upstream, validateMutation } from './server';
 import { authResponse } from './auth-response';
 
 export async function founderRequest(request: NextRequest, action: 'start' | 'complete') {
@@ -12,7 +12,7 @@ export async function founderRequest(request: NextRequest, action: 'start' | 'co
     return jsonError(400, 'Revisa los datos de activación');
   }
   try {
-    const result = await upstream('auth/founder/' + action, { method: 'POST', body });
+    const result = await upstream('auth/founder/' + action, { method: 'POST', body, clientIp: clientIp(request) });
     if (action === 'complete') return await authResponse(result);
     return NextResponse.json(await result.json(), {
       status: result.status,

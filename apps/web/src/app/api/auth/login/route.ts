@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { authResponse } from '../../../../lib/auth-response';
 import {
   boundedBody,
+  clientIp,
   jsonError,
   serviceUnavailable,
   upstream,
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
     return jsonError(400, 'Revisa los datos de acceso');
   }
   try {
-    const result = await upstream('auth/login', { method: 'POST', body });
+    const result = await upstream('auth/login', { method: 'POST', body, clientIp: clientIp(request) });
     return await authResponse(result);
   } catch {
     return serviceUnavailable();

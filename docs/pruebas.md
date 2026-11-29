@@ -79,3 +79,15 @@ Los seis recorridos de navegador están verificados. El del fundador registra un
 ## Verificación de contraseñas y vigencia (migración 013, 0.14)
 
 10 verificaciones nuevas en `tests/license-periods.test.ts`: suma de meses en hora local con meses cortos, bisiestos y cambio de día por zona horaria; invitación mensual que no guarda fecha y vence un mes después de la activación; trimestral y personalizada; días adicionales con versión, auditoría, licencia vencida y cancelada; renovación automática única ante cinco peticiones simultáneas y pago que cubre primero lo renovado; primera aprobación de una licencia nunca activada; contraseñas de 8 a 1024 caracteres sin truncado y mínimo de 15 para superadmin. La prueba de actualización exige las versiones 1 a 13. El recorrido de navegador del fundador comprueba la invitación sin fecha, la activación visible para el dueño, los días adicionales, los títulos del historial y que «Gestionar licencia» aparezca en pantalla en un teléfono tras desplazarse al final de la página.
+
+## Verificación de segundo factor y límite de intentos (migración 014, 0.15)
+
+Cinco verificaciones nuevas en `tests/superadmin-security.test.ts`:
+
+- Un superadmin confirmado necesita su código y no puede reutilizarlo.
+- Alta de un autenticador nuevo con clave cifrada y caducidad; la clave antigua no sirve y la auditoría registra `mfa.enrolled`.
+- Cinco fallos bloquean la cuenta solo desde esa IP; desde otra IP la persona dueña entra.
+- Veinte fallos bloquean la IP para cualquier cuenta.
+- El rol de ejecución no puede editar `login_failures`.
+
+Las pruebas de plataforma y del fundador ahora entran con código TOTP. La prueba de actualización exige las versiones 1 a 14. Resultado: `npm test` 140/140, `npm run typecheck`, `npm run build`, `npm run test:startup` y `npx playwright test` 9/9 aprobados.
