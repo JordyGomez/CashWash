@@ -16,6 +16,31 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const releases: Release[] = [
   {
+    version: '0.16.0',
+    date: '29 de noviembre de 2026',
+    title: 'Tu cuenta, mejor protegida',
+    items: [
+      {
+        icon: 'lock',
+        title: 'Cierre automático por inactividad',
+        text: 'Si dejas CashWash abierto sin usarlo durante 2 horas, se cierra la sesión para que nadie más pueda usarla. Solo tienes que volver a entrar.',
+        audience: 'all',
+      },
+      {
+        icon: 'check',
+        title: 'Contraseñas más seguras',
+        text: 'Al crear o cambiar tu contraseña no se aceptan las más usadas (como «12345678» o «password123»), ni tu correo o el nombre de tu negocio. Tu contraseña actual sigue funcionando.',
+        audience: 'all',
+      },
+      {
+        icon: 'clock',
+        title: 'Freno a quien intente adivinar tu clave',
+        text: 'Después de varios intentos fallidos seguidos, el acceso a esa cuenta se pausa unos minutos. Si te pasa, espera un momento y vuelve a intentarlo con calma.',
+        audience: 'all',
+      },
+    ],
+  },
+  {
     version: '0.14.0',
     date: '9 de noviembre de 2026',
     title: 'Más simple para entrar y para contar tus días',

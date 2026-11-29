@@ -1,3 +1,4 @@
+import { assertStrongPassword } from './guard.js';
 import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
@@ -87,6 +88,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
       phone: phone.optional(), rnc: rnc.optional(), acceptTerms: z.literal(true).optional(),
     }).strict().parse(request.body);
     if (reserved(body.email)) throw new HttpError(409, 'SIGNUP_UNAVAILABLE', 'No se pudo crear la cuenta con ese correo');
+    assertStrongPassword(body.password, { email: body.email, names: [body.businessName, body.ownerName] });
     const passwordHash = await hashPassword(body.password), tenantId = randomUUID(), ownerId = randomUUID();
     await db.tx(async (sql) => {
       const recent = (await sql.query<{ count: number }>(
@@ -173,6 +175,7 @@ export function registerRegistration(app: FastifyInstance, db: Database, current
     } } },
   }, async (request, reply) => {
     const body = credentials.parse(request.body);
+    assertStrongPassword(body.password, { email: body.email });
     const pending = await db.tx((sql) => invitation(sql, 'OWNER_ACCESS', body.email, body.invitationCode));
     const passwordHash = await hashPassword(body.password);
     const tenantId = pending.tenant_id as string;

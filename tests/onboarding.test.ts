@@ -394,6 +394,7 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
         const send = (url: string, body: object) =>
           isolated.inject({ method: 'POST', url, payload: body, remoteAddress: '127.9.1.1' });
         // Fallos con cuentas inventadas cuentan para la IP (tope 20), no para cuentas reales.
+        // Y el límite por cuenta usa el correo escrito: uno inventado se bloquea igual que uno real.
         for (let attempt = 0; attempt < 6; attempt++)
           assert.equal(
             (
@@ -404,6 +405,12 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
             ).statusCode,
             401,
           );
+        const guessed = randomUUID() + '@example.test';
+        for (let attempt = 0; attempt < 5; attempt++)
+          assert.equal((await send('/v1/auth/login', { email: guessed, password: 'invalid' })).statusCode, 401);
+        const locked = await send('/v1/auth/login', { email: guessed, password: 'invalid' });
+        assert.equal(locked.statusCode, 429);
+        assert.equal(locked.json().error, 'TOO_MANY_ATTEMPTS');
         assert.equal(
           (await send('/v1/auth/login', { email: owner.email, password: owner.password }))
             .statusCode,

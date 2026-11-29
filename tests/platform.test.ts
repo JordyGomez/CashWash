@@ -209,8 +209,10 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
   });
   await t.test('rate limit bloquea intentos repetidos de autenticación', async () => {
     // El límite vive en la base: 20 fallos por IP en 15 minutos, aunque la cuenta no exista.
+    // Correos distintos en cada intento: desde 0.16 un mismo correo se bloquea a los 5 fallos
+    // (exista o no), así que aquí se comprueba solo el tope por IP.
     for (let n = 0; n < 21; n++) {
-      const r = await app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: '127.0.3.1', payload: { email: 'unknown@example.test', password } });
+      const r = await app.inject({ method: 'POST', url: '/v1/auth/login', remoteAddress: '127.0.3.1', payload: { email: 'unknown' + n + '@example.test', password } });
       assert.equal(r.statusCode, n < 20 ? 401 : 429);
     }
   });

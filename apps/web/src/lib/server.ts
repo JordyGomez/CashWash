@@ -85,6 +85,8 @@ export async function apiRequest(
 ) {
   const headers = {
     ...(options.extraHeaders ?? {}),
+    // La API solo acepta esta cabecera desde loopback (el BFF); el navegador nunca la envía directamente.
+    ...(options.clientIp ? { 'x-forwarded-for': options.clientIp } : {}),
     ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
     ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
     ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),

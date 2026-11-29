@@ -104,3 +104,19 @@ La longitud la elige cada persona: mínimo 8 caracteres y máximo técnico de 10
   - Con una API separada la envía en `x-forwarded-for`, y la API solo confía en esa cabecera si la conexión llega desde loopback (`trustProxy` limitado a `127.0.0.1` y `::1`).
   - Fuera de Vercel el BFF no reenvía ninguna cabecera de IP del navegador.
 - **Retención:** el mantenimiento diario borra los fallos de más de un día. El rol de ejecución puede insertar, leer y borrar, pero no editar.
+
+## Auditoría integral (0.16)
+
+Ver [docs/security/](security/SECURITY_AUDIT.md): auditoría con 20 hallazgos clasificados, lista de controles de la misión, pruebas con evidencias, cambios y despliegue seguro. Resumen:
+- **Login:** el límite compartido de 0.15 (`login_failures`) ahora cuenta por el correo escrito, exista o no la cuenta, para no revelar cuáles existen.
+- **Sesiones:** cierre tras 30 min (superadmin) o 2 h sin uso.
+- **Contraseñas:** las comunes se rechazan.
+- **Navegador:** CSP, HSTS, COOP y CORP.
+- **Base de datos:**
+  - RLS en las 5 tablas globales que faltaban;
+  - el runtime ya no puede borrar datos de negocio;
+  - TLS exigido.
+- **Monitoreo:** `security_events` append-only, visible en `/superadmin`.
+- **Cadena de suministro:** Next.js 16.4.6 (7 avisos de seguridad en 16.4.2) y job de seguridad en CI.
+
+El segundo factor de superadmin lo reactivó Yordi Lewis en 0.15; esta auditoría lo conserva tal cual.

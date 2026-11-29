@@ -4,6 +4,8 @@ Plataforma SaaS para car wash desarrollada por **LosYordis** (Yordi Lewis y Yord
 
 Yordi Lewis y Yordi Gómez son dueños con la misma autoridad: cualquiera de los dos puede cambiar, desplegar o decidir lo que quiera, donde quiera, sin pedir permiso. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
 
+**Estado 0.16.0:** auditoría integral de seguridad, integrada con la 0.15 de Yordi Lewis (segundo factor del superadmin y límite de intentos compartido). Bloqueo persistente de intentos sin revelar qué cuentas existen, IP real del navegador, cierre de sesión por inactividad, contraseñas comunes rechazadas, CSP y HSTS, RLS en todas las tablas con datos de empresas, mínimo privilegio en la base, registro de eventos de seguridad, Next.js parcheado y CI con escaneo de secretos y dependencias. Detalle en [docs/security/](docs/security/SECURITY_AUDIT.md).
+
 **Estado 0.14.0:** integra el trabajo de Yordi Lewis (PR #3): contraseñas desde 8 caracteres, paneles que se abren desde su inicio, licencias que cuentan desde la activación real con renovación manual o automática sin cargos, días adicionales y zona horaria editable. Una licencia con renovación automática continúa al terminar su período en lugar de bloquearse.
 
 **Estado 0.13.0:** la licencia se cuida sola: al llegar la fecha de vencimiento el cliente ve su licencia vencida y una pantalla de bloqueo (solo consulta), recibe un correo «Tu licencia de CashWash venció» y, al registrarse el pago o reactivarla, otro «Tu sistema CashWash fue activado nuevamente». El modo soporte controla la empresa como su dueño (salvo cambiar la contraseña del dueño y aceptar términos por él).

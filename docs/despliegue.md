@@ -115,3 +115,7 @@ Mismo procedimiento que 0.10–0.14: `apps/api/sql/actualizar-produccion-0.15.sq
   - La cuenta que ya confirmó un código usa su autenticador de siempre.
   - La que nunca lo confirmó verá una clave nueva para añadir al autenticador.
 - **No volver a un build anterior a 0.15:** no arranca contra el esquema 14.
+
+## Actualizar a 0.16 (migración 015)
+
+Mismo procedimiento que las versiones anteriores: `apps/api/sql/actualizar-produccion-0.16.sql` (solo desde el esquema 14), junto con el despliegue de producción del build 0.16. Solo añade tablas, una columna, políticas y ajustes de permisos; no modifica datos. Detalle, variables y recomendaciones externas en [security/SECURITY_DEPLOYMENT.md](security/SECURITY_DEPLOYMENT.md). 

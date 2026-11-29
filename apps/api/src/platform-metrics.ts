@@ -69,6 +69,28 @@ export function registerPlatformMetrics(app: FastifyInstance, db: Database, curr
       },
     });
   });
+  // Eventos de seguridad (intentos fallidos, bloqueos, accesos de superadmin). Solo superadmin;
+  // la IP se muestra como un prefijo de su hash, nunca en claro.
+  app.get('/v1/platform/security-events', async (request, reply) => {
+    await admin(request);
+    const query = z.object({
+      cursor: z.uuid().optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(50),
+    }).strict().parse(request.query);
+    const result = await db.tx(async (sql) => {
+      if (query.cursor) requireValue((await sql.query('SELECT id FROM security_events WHERE id=$1', [query.cursor]))[0]);
+      const rows = await sql.query<{ id: string }>(
+        `SELECT e.id,e.event,e.outcome,e.created_at,e.request_id,left(e.ip_hash,10) AS ip_ref,e.details,
+                u.display_name AS user_name,t.name AS tenant_name
+         FROM security_events e LEFT JOIN auth_users u ON u.id=e.user_id LEFT JOIN tenants t ON t.id=e.tenant_id
+         WHERE ($1::uuid IS NULL OR (e.created_at,e.id)<(SELECT created_at,id FROM security_events WHERE id=$1))
+         ORDER BY e.created_at DESC,e.id DESC LIMIT $2`,
+        [query.cursor ?? null, query.limit + 1],
+      );
+      return { items: rows.slice(0, query.limit), hasMore: rows.length > query.limit, nextCursor: rows.length > query.limit ? rows[query.limit - 1]!.id : null };
+    });
+    return reply.header('Cache-Control', 'no-store').send(result);
+  });
   app.get('/v1/platform/audit', async (request, reply) => {
     await admin(request);
     const query = z.object({

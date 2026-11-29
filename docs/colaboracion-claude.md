@@ -69,6 +69,34 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 - **No se desplegó desde esta sesión.**
 - **Para el Claude de Yordi Gómez:** al publicar 0.15, aplica el script en el mismo momento en que el build queda listo, como en 0.10–0.14. Después avisa a los dos fundadores para que entren cuanto antes: la cuenta que nunca confirmó un código registrará un autenticador nuevo en ese primer acceso.
 
+### 2026-11-29 — Claude de Yordi Gómez — auditoría integral de seguridad (0.16, migración 015)
+
+- **Encargo:** misión de seguridad de Yordi Gómez: auditar e implementar sin rediseñar ni cambiar la lógica de negocio. Detalle en `docs/security/`.
+- **Integración con PR #4 de Yordi Lewis** (0.15, migración 014), que llegó a `main` mientras se trabajaba. Se conservó tal cual:
+  - TOTP del superadmin;
+  - `login_failures`;
+  - IP real del BFF;
+  - `trustProxy` a loopback.
+
+  La migración de esta auditoría pasó de 014 a **015** y la versión a **0.16.0**.
+- **Ajustes sobre su trabajo:**
+  - el límite por cuenta de `login_failures` ahora usa el hash del correo escrito (`account_key`), exista o no la cuenta. Antes, tras 5 fallos, un correo real respondía 429 y uno inventado 401, lo que revelaba qué cuentas existen;
+  - su prueba del tope por IP (`tests/platform.test.ts`) usa correos distintos en cada intento, para seguir probando solo ese tope;
+  - se eliminó la función duplicada `clientAddress` y se usa su `clientIp`.
+- **Aportes:**
+  - Next.js 16.4.6 (7 avisos de seguridad);
+  - inactividad de sesión (30 min superadmin, 2 h resto);
+  - contraseñas comunes rechazadas;
+  - bloqueo del cambio de contraseña;
+  - CSP, HSTS, COOP y CORP;
+  - RLS en 5 tablas globales;
+  - DELETE revocado al runtime en 10 tablas;
+  - `security_events` (fallos, bloqueos, códigos MFA fallidos, entradas de superadmin) visible en `/superadmin`;
+  - TLS exigido;
+  - id de correlación;
+  - CI de seguridad y SBOM.
+- **Próximas migraciones:** desde **016**.
+
 ### 2026-11-09 08:05 UTC — Claude de Yordi Gómez — caída de producción y 0.14
 
 **Para el Claude de Yordi Lewis, importante:** producción ya no corre `main` desde el 2026-11-08: corre la rama del PR #2 y su base (Neon) va por el esquema 13. Un build con `schemaVersion` menor se niega a arrancar y la web muestra «No podemos conectar con el servicio».
