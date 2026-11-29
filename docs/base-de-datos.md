@@ -1,6 +1,6 @@
 # Base de datos de CashWash
 
-Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 13 (migraciones `001` a `013` en `apps/api/migrations/`).
+Guía en español claro para entender cómo guarda CashWash su información. Está pensada para alguien con conocimientos técnicos básicos y para el Claude de cada fundador. Describe el esquema 14 (migraciones `001` a `014` en `apps/api/migrations/`).
 
 ## Ideas clave antes de empezar
 
@@ -212,3 +212,13 @@ Detectados y documentados, sin cambio por ahora:
 3. Concede en `runtime-grants.sql` solo lo necesario y revoca `DELETE/TRUNCATE` cuando la información sea histórica.
 4. Actualiza `tests/migration.test.ts` (lista de versiones), este documento y `docs/modelo-datos.md`.
 5. Ejecuta `npm run check` y `npm run test:postgres`.
+
+## Seguridad (0.15, migración 014)
+
+- **`auth_throttle`:** contadores de intentos fallidos. Su clave es el hash de un correo, una IP o un usuario, nunca el valor en claro. `locked_until` es el fin del bloqueo. El mantenimiento diario purga los contadores inactivos.
+- **`security_events`:** registro append-only de seguridad (inicios fallidos, bloqueos, entradas de superadmin). Guarda la IP solo como hash y nunca contraseñas ni tokens. Lo lee solo el superadmin.
+- **`auth_sessions.last_seen_at`:** la API rechaza sesiones sin uso en 30 minutos (superadmin) o 2 horas (resto).
+- **RLS `tenant_context_guard`** en `auth_users`, `access_invitations`, `payment_reminders`, `revenue_allocations` y `tenant_deletions`:
+  - dentro de una transacción de empresa solo se ven sus filas y las globales;
+  - sin contexto (login, plataforma, trabajos) el acceso no cambia.
+- **Permisos:** el runtime ya no tiene DELETE en las tablas de negocio. Solo borra sesiones, precios de servicio reemplazados y contadores de intentos.

@@ -621,7 +621,45 @@ const auditNames: Record<string, string> = {
   'support.started': 'Entrada en modo soporte', 'support.ended': 'Salida del modo soporte',
   'beneficiary.updated': 'Beneficiario actualizado', 'allocation.transferred': 'Transferencia anotada', 'allocation.reconciled': 'Reparto conciliado',
 };
+const securityNames: Record<string, string> = {
+  'auth.login_failed': 'Inicio de sesión fallido',
+  'auth.login_locked': 'Acceso bloqueado por intentos repetidos',
+  'auth.login_blocked': 'Intento durante un bloqueo',
+  'auth.platform_login': 'Entrada de superadmin',
+  'auth.password_change_failed': 'Cambio de contraseña con clave actual incorrecta',
+};
+const outcomeNames: Record<string, string> = { BLOCKED: 'Bloqueado', FAILED: 'Fallido', SUCCEEDED: 'Correcto', DETECTED: 'Detectado' };
+/** Eventos de seguridad (solo lectura): ayuda a detectar ataques de contraseña y accesos inesperados. */
+function SecurityEventsList() {
+  const [cursor, setCursor] = useState<string | null>(null);
+  const page = useResource<{ items: { id: string; event: string; outcome: string; created_at: string; user_name: string | null; tenant_name: string | null; ip_ref: string | null }[]; hasMore: boolean; nextCursor: string | null }>(
+    '/platform/security-events' + (cursor ? '?cursor=' + cursor : ''));
+  return (
+    <section className="surface">
+      <h3>Eventos de seguridad</h3>
+      <p className="help">Intentos fallidos, bloqueos automáticos y cada entrada de superadmin. La IP se muestra como una referencia anónima.</p>
+      <Notice>{page.error}</Notice>
+      {!page.data ? <Loading /> : page.data.items.length === 0 ? <p className="help">Sin eventos.</p> : (
+        <ol className="audit-list">
+          {page.data.items.map((e) => (
+            <li key={e.id}>
+              <strong>{securityNames[e.event] ?? e.event} · {outcomeNames[e.outcome] ?? e.outcome}</strong>
+              <span>{[e.user_name, e.tenant_name].filter(Boolean).join(' · ') || 'Cuenta no identificada'} · {formatDate(e.created_at, true)}{e.ip_ref ? ' · IP ' + e.ip_ref : ''}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="button-row">
+        <button type="button" className="button small secondary" disabled={!cursor} onClick={() => setCursor(null)}>Más recientes</button>
+        <button type="button" className="button small secondary" disabled={!page.data?.hasMore} onClick={() => setCursor(page.data!.nextCursor)}>Más antiguos</button>
+      </div>
+    </section>
+  );
+}
 export function PlatformAuditPanel() {
+  return <><PlatformAuditList /><SecurityEventsList /></>;
+}
+function PlatformAuditList() {
   const [cursor, setCursor] = useState<string | null>(null);
   const page = useResource<{ items: { id: string; action: string; actor_name: string | null; created_at: string; details: Record<string, unknown> }[]; hasMore: boolean; nextCursor: string | null }>(
     '/platform/audit' + (cursor ? '?cursor=' + cursor : ''));

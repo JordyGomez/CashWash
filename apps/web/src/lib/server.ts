@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const sessionCookie = 'cashwash_session';
@@ -62,18 +63,31 @@ export async function boundedBody(request: NextRequest) {
   JSON.parse(text); // Rechaza JSON inválido antes de enviar al backend.
   return text;
 }
+/**
+ * IP real del navegador, solo cuando la pone un proxy de confianza: en Vercel la red de borde
+ * fija x-real-ip y reescribe x-forwarded-for, así que el navegador no puede falsificarlas.
+ * Fuera de Vercel solo se usa con TRUST_PROXY_HEADERS=1 (detrás de un proxy propio).
+ */
+export function clientAddress(request: NextRequest): string | undefined {
+  if (process.env.VERCEL !== '1' && process.env.TRUST_PROXY_HEADERS !== '1') return undefined;
+  const candidate = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0];
+  const value = candidate?.trim();
+  return value && isIP(value) ? value : undefined;
+}
 export async function upstream(
   path: string,
-  options: { method?: string; body?: string; token?: string; idempotencyKey?: string } = {},
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; clientIp?: string } = {},
 ) {
   return apiRequest('/v1/' + path, options);
 }
 export async function apiRequest(
   path: string,
-  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; extraHeaders?: Record<string, string> } = {},
+  options: { method?: string; body?: string; token?: string; idempotencyKey?: string; extraHeaders?: Record<string, string>; clientIp?: string } = {},
 ) {
   const headers = {
     ...(options.extraHeaders ?? {}),
+    // La API solo acepta esta cabecera desde loopback (el BFF); el navegador nunca la envía directamente.
+    ...(options.clientIp ? { 'x-forwarded-for': options.clientIp } : {}),
     ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
     ...(options.token ? { authorization: 'Bearer ' + options.token } : {}),
     ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),

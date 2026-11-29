@@ -1,3 +1,4 @@
+import { assertStrongPassword } from './guard.js';
 import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
 import { isPeriodic, renewDue } from './license-periods.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -128,6 +129,7 @@ export function registerOnboarding(
         })
         .parse(request.body);
       if ((founderEmails as readonly string[]).includes(body.email)) throw invalidInvitation();
+      assertStrongPassword(body.password, { email: body.email, names: [body.businessName, body.ownerName] });
       await db.tx((sql) => invitation(sql, 'BUSINESS', body.email, body.invitationCode));
       const encoded = await hashPassword(body.password),
         tenantId = randomUUID(),
@@ -344,6 +346,7 @@ export function registerOnboarding(
         })
         .parse(request.body);
       if (!(founderEmails as readonly string[]).includes(body.email)) throw invalidInvitation();
+      assertStrongPassword(body.password, { email: body.email });
       await db.tx((sql) => invitation(sql, 'FOUNDER', body.email, body.invitationCode));
       const encoded = await hashPassword(body.password),
         session = newToken(),

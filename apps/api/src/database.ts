@@ -8,8 +8,8 @@ export interface Database {
   tx<T>(work: (sql: Sql) => Promise<T>, tenantId?: string): Promise<T>;
   close(): Promise<void>;
 }
-export const schemaVersion = 13;
-const migrations = ['001_platform.sql', '002_wash_operations.sql', '003_cash_payments.sql', '004_controlled_access.sql', '005_license_commercial_terms.sql', '006_wash_bays.sql', '007_subscription_payments.sql', '008_platform_commercial.sql', '009_tenant_deletion.sql', '010_support_sessions.sql', '011_terms_release_notes.sql', '012_terms_revision.sql', '013_license_periods.sql'];
+export const schemaVersion = 14;
+const migrations = ['001_platform.sql', '002_wash_operations.sql', '003_cash_payments.sql', '004_controlled_access.sql', '005_license_commercial_terms.sql', '006_wash_bays.sql', '007_subscription_payments.sql', '008_platform_commercial.sql', '009_tenant_deletion.sql', '010_support_sessions.sql', '011_terms_release_notes.sql', '012_terms_revision.sql', '013_license_periods.sql', '014_security_hardening.sql'];
 const runtimeGrants = () => readFile(new URL('../sql/runtime-grants.sql', import.meta.url), 'utf8');
 async function applyMigrations(sql: Sql, exec: (text: string) => Promise<unknown>) {
   const exists = (await sql.query<{ name: string | null }>("SELECT to_regclass('public.schema_migrations') AS name"))[0]?.name;
@@ -34,8 +34,17 @@ export async function migratePostgres(url: string) {
   } catch (e) { await client.query('ROLLBACK'); throw e; }
   finally { await client.end(); }
 }
+/** En producción la conexión a una base remota debe ir cifrada y con certificado verificado. */
+export function requireTls(url: string) {
+  const parsed = new URL(url);
+  const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(parsed.hostname);
+  const mode = parsed.searchParams.get('sslmode');
+  if (!local && !['require', 'verify-ca', 'verify-full'].includes(mode ?? ''))
+    throw new Error('DATABASE_URL remota debe usar sslmode=verify-full (o require) en producción');
+}
 export async function connectDatabase(options: { url?: string; dataDir?: string; production?: boolean } = {}): Promise<Database> {
   if (options.production && !options.url) throw new Error('DATABASE_URL es obligatoria en producción');
+  if (options.url && options.production) requireTls(options.url);
   if (options.url) {
     const pool = new pg.Pool({ connectionString: options.url, max: 10, connectionTimeoutMillis: 10000 });
     try {

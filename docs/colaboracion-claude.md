@@ -50,6 +50,26 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 
 ## Sesiones
 
+### 2026-11-29 — Claude de Yordi Gómez — auditoría integral de seguridad (0.15, migración 014)
+
+- **Encargo:** misión de seguridad de Yordi Gómez: auditar e implementar sin rediseñar ni cambiar la lógica de negocio. El segundo factor de superadmin sigue apagado, por su decisión del 2026-11-29.
+- **Base:** `main` en `6368731` (0.14, esquema 13); sin cambios nuevos de Yordi Lewis desde el 2026-11-09.
+- **Hallazgos principales** (detalle en `docs/security/SECURITY_AUDIT.md`):
+  - Next.js 16.4.2 ya no construía (`SecurityFatalError`);
+  - el BFF no enviaba la IP real;
+  - el login permitía saber qué correos tienen cuenta;
+  - límites solo en memoria;
+  - sin inactividad de sesión, sin CSP ni HSTS;
+  - 5 tablas sin RLS y DELETE innecesario en el runtime.
+- **Migración 014:** las próximas migraciones se numeran desde **015**.
+- **Pruebas:**
+  - `npm run check` y `test:postgres` 145/145;
+  - `test:vercel` aprobado;
+  - Playwright 11/11;
+  - `npm audit` 0;
+  - escaneo de secretos del historial sin hallazgos;
+  - actualización 13→14 probada sobre una base con datos.
+
 ### 2026-11-09 08:05 UTC — Claude de Yordi Gómez — caída de producción y 0.14
 
 **Para el Claude de Yordi Lewis, importante:** producción ya no corre `main` desde el 2026-11-08: corre la rama del PR #2 y su base (Neon) va por el esquema 13. Un build con `schemaVersion` menor se niega a arrancar y la web muestra «No podemos conectar con el servicio».

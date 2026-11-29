@@ -5,7 +5,26 @@ on:
 permissions:
   contents: read
 jobs:
+  security:
+    # Seguridad de la cadena de suministro y del repositorio, antes de construir nada.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # historial completo para el escaneo de secretos
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-fund
+      - name: Secretos en archivos e historial
+        run: node scripts/scan-secrets.mjs --history
+      - name: Vulnerabilidades conocidas en dependencias
+        run: npm audit --audit-level=moderate
+      - name: Firmas y procedencia de los paquetes del registro
+        run: npm audit signatures
   platform:
+    needs: security
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

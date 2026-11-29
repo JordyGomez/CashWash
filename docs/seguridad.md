@@ -87,3 +87,19 @@ Decisión de los propietarios: un superadmin puede entrar al panel de cualquier 
 ## Longitud de contraseñas
 
 La longitud la elige cada persona: mínimo 8 caracteres y máximo técnico de 1024, sin exigir mayúsculas, números ni símbolos, y admitiendo espacios y cualquier carácter Unicode. El máximo solo evita el abuso de recursos durante el hash; está muy por encima de cualquier frase legítima y la web lo aplica con el mismo valor que la API, así que ningún formulario recorta lo escrito. Argon2id procesa la contraseña completa, sin truncarla: una prueba comprueba que una frase de 1024 caracteres con el último carácter cambiado se rechaza. Las cuentas de superadmin mantienen 15 caracteres como mínimo, porque desde que se retiró el segundo factor su contraseña es el único factor de acceso a todas las licencias. Los hashes existentes no cambian: las contraseñas actuales siguen funcionando y la política nueva se aplica al registrarse o al cambiar la contraseña.
+
+## Auditoría integral (0.15)
+
+Ver [docs/security/](security/SECURITY_AUDIT.md): auditoría con 20 hallazgos clasificados, lista de controles de la misión, pruebas con evidencias, cambios y despliegue seguro. Resumen:
+- **Login:** bloqueo persistente por correo (5 fallos) y por IP real (30 fallos), con espera progresiva y respuestas idénticas exista o no la cuenta.
+- **Sesiones:** cierre tras 30 min (superadmin) o 2 h sin uso.
+- **Contraseñas:** las comunes se rechazan.
+- **Navegador:** CSP, HSTS, COOP y CORP.
+- **Base de datos:**
+  - RLS en las 5 tablas globales que faltaban;
+  - el runtime ya no puede borrar datos de negocio;
+  - TLS exigido.
+- **Monitoreo:** `security_events` append-only, visible en `/superadmin`.
+- **Cadena de suministro:** Next.js 16.4.6 (16.4.2 ya no construía) y job de seguridad en CI.
+
+El segundo factor de superadmin sigue desactivado por decisión de los propietarios, reconfirmada el 2026-11-29.

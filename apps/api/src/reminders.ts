@@ -196,7 +196,10 @@ export async function runMaintenance(db: Database, deps: JobDeps, trigger: 'SCHE
     await deliver(db, deps, now, summary);
     // Las sesiones vencidas ya no autorizan nada (se comparan con expires_at), pero quedaban
     // para siempre en la tabla. Se purgan un día después de vencer.
-    summary.expiredSessions = (await db.tx((sql) => sql.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '1 day' RETURNING token_hash"))).length;
+    summary.expiredSessions = (await db.tx((sql) => sql.query(
+      "DELETE FROM auth_sessions WHERE expires_at < now() - interval '1 day' OR last_seen_at < now() - interval '2 days' RETURNING token_hash"))).length;
+    // Contadores de intentos sin actividad ni bloqueo vigente: ya no aportan nada.
+    await db.tx((sql) => sql.query("DELETE FROM auth_throttle WHERE updated_at < now() - interval '1 day' AND coalesce(locked_until, now()) <= now()"));
     await db.tx((sql) => sql.query('UPDATE platform_job_runs SET finished_at=now(),summary=$2 WHERE id=$1', [runId, JSON.stringify(summary)]));
     return { runId, summary };
   } catch (error) {

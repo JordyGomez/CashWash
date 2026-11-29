@@ -29,6 +29,7 @@ import { renewDue } from './license-periods.js';
 import { registerOperations } from './operations.js';
 import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { HttpError, requireValue } from './errors.js';
+import { assertStrongPassword, clearFailures, idleMinutes, lockedFor, loginRules, recordFailure, securityEvent, throttleKey, tooManyAttempts } from './guard.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { appVersion } from '../../../packages/config/src/version.js';
 import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
@@ -53,7 +54,16 @@ export type AppOptions = {
 };
 export async function buildApp(db: Database, options: AppOptions = {}) {
   const email = options.email ?? unconfiguredEmail, appOrigin = options.appOrigin ?? 'http://127.0.0.1:3000';
-  const app = Fastify({ logger: options.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie'], level: 'info' } : false, bodyLimit: 32768, trustProxy: false });
+  const app = Fastify({
+    logger: options.logger ? { redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-cashwash-cron"]'], level: 'info' } : false,
+    bodyLimit: 32768,
+    // Solo el BFF (mismo proceso o loopback) puede indicar la IP real del navegador con
+    // X-Forwarded-For; desde cualquier otra dirección la cabecera se ignora.
+    trustProxy: (address: string) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address),
+    // Identificador de correlación por petición: aparece en los registros y en los errores 500.
+    genReqId: () => randomUUID(),
+  });
+  app.addHook('onSend', async (request, reply) => { reply.header('x-request-id', request.id); });
   await app.register(helmet);
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute', keyGenerator: async (request) => {
     // El BFF comparte IP con otros navegadores: una sesión válida tiene su propia cuota.
@@ -73,7 +83,20 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   async function currentUser(request: FastifyRequest, allowPasswordChange = false): Promise<User> {
     const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '');
     if (!match) throw new HttpError(401, 'UNAUTHENTICATED', 'Inicia sesión para continuar');
-    const user = await db.tx(async (sql) => (await sql.query<User>('SELECT u.id,u.email,u.display_name,u.tenant_id,u.branch_id,u.role_id,u.platform_admin,u.must_change_password,u.support_admin_id,u.release_notes_seen FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [tokenHash(match[1]!) ]))[0]);
+    const hashed = tokenHash(match[1]!);
+    const user = await db.tx(async (sql) => {
+      // Expira por tiempo total (expires_at) y por inactividad: 30 min superadmin, 2 h el resto.
+      const row = (await sql.query<User & { stale: boolean }>(
+        `SELECT u.id,u.email,u.display_name,u.tenant_id,u.branch_id,u.role_id,u.platform_admin,u.must_change_password,u.support_admin_id,u.release_notes_seen,
+           s.last_seen_at < now() - interval '1 minute' AS stale
+         FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
+         WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active
+           AND s.last_seen_at > now() - make_interval(mins => CASE WHEN u.platform_admin THEN $2::int ELSE $3::int END)`,
+        [hashed, idleMinutes.platform, idleMinutes.business]))[0];
+      if (row?.stale) await sql.query('UPDATE auth_sessions SET last_seen_at=now() WHERE token_hash=$1', [hashed]);
+      if (row) delete (row as { stale?: boolean }).stale;
+      return row;
+    });
     requireValue(user, 401, 'UNAUTHENTICATED');
     if (user!.must_change_password && !allowPasswordChange) throw new HttpError(403, 'PASSWORD_CHANGE_REQUIRED', 'Cambia tu contraseña inicial');
     return user!;
@@ -102,42 +125,61 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   }
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Revisa los datos enviados', fields: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
-    if (error instanceof HttpError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+    if (error instanceof HttpError) {
+      const retryAfter = (error as HttpError & { retryAfter?: number }).retryAfter;
+      if (retryAfter) reply.header('Retry-After', String(retryAfter));
+      return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+    }
     const fault = error as { code?: string; statusCode?: number };
     // La base congela las empresas eliminadas (migración 009).
     if (fault.code === 'CW409') return reply.code(409).send({ error: 'TENANT_DELETED', message: 'La empresa fue eliminada; sus datos se conservan solo para consulta' });
     if (fault.code === '23505') return reply.code(409).send({ error: 'CONFLICT', message: 'El registro ya existe' });
     if (fault.code === '23503') return reply.code(400).send({ error: 'INVALID_REFERENCE', message: 'Referencia no disponible' });
     if (fault.statusCode && fault.statusCode < 500) return reply.code(fault.statusCode).send({ error: 'REQUEST_REJECTED', message: 'Solicitud no válida' });
-    app.log.error({ code: fault.code }, 'Error interno');
-    return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación' });
+    app.log.error({ code: fault.code, requestId: _request.id }, 'Error interno');
+    // Mensaje genérico: nunca SQL, rutas ni detalles internos. El id permite buscarlo en los registros.
+    return reply.code(500).send({ error: 'INTERNAL_ERROR', message: 'No se pudo completar la operación', requestId: _request.id });
   });
   app.get('/health', async () => { const rows = await db.tx((sql) => sql.query<{ version: number }>('SELECT max(version)::int AS version FROM schema_migrations')); if (rows[0]?.version !== schemaVersion) throw new HttpError(503, 'SCHEMA_NOT_READY', 'Esquema pendiente de migración'); return { status: 'ok', version: appVersion, schemaVersion }; });
   app.get('/', async () => ({ ...branding, phase: 'wash-operations-api', api: '/v1', integrations: { dgii: 'not_configured', cardnet: 'not_configured', azul: 'not_configured', email: email.configured ? 'configured' : 'not_configured' } }));
 
   registerOnboarding(app, db, options, currentUser, audit);
-  app.post('/v1/auth/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
-    // Los navegadores comparten la IP del BFF. Una cuenta existente tiene su
-    // propia cuota; correos inventados comparten la cuota anónima del servidor.
+  app.post('/v1/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: async (request: FastifyRequest) => {
+    // Cuota por correo escrito (exista o no la cuenta), para no revelar qué correos existen.
     const candidate = (request.body as { email?: unknown } | null)?.email;
-    const user = typeof candidate === 'string' && candidate.length <= 254
-      ? await db.tx(async (sql) => (await sql.query('SELECT id FROM auth_users WHERE email=$1 AND active', [candidate.toLowerCase()]))[0])
-      : undefined;
-    return user ? 'login:user:' + user.id : 'login:ip:' + request.ip;
+    return typeof candidate === 'string' && candidate.length <= 254 ? throttleKey('acct', candidate) : 'login:ip:' + request.ip;
   } } } }, async (request, reply) => {
     const body = loginSchema.parse(request.body);
+    const rules = loginRules(body.email, request.ip);
+    // Bloqueo persistente y progresivo por correo y por IP (vale entre instancias serverless).
+    const waiting = await db.tx((sql) => lockedFor(sql, rules));
+    if (waiting > 0) {
+      await securityEvent(db, null, { event: 'auth.login_blocked', outcome: 'BLOCKED', request, details: { seconds: waiting } });
+      throw tooManyAttempts(waiting);
+    }
     const user = await db.tx(async (sql) => (await sql.query<User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number }>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
     const valid = await checkPassword(user?.password_hash ?? dummyHash, body.password);
-    if (!user || !valid) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+    if (!user || !valid) {
+      const locked = await db.tx((sql) => recordFailure(sql, rules));
+      await securityEvent(db, null, {
+        event: locked.length ? 'auth.login_locked' : 'auth.login_failed', outcome: locked.length ? 'BLOCKED' : 'FAILED',
+        userId: user?.id ?? null, tenantId: user?.tenant_id ?? null, request,
+        details: { knownAccount: Boolean(user), platformAdmin: Boolean(user?.platform_admin), locked },
+      });
+      throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+    }
     const token = newToken();
     await db.tx(async (sql) => {
       // Serializa la sesión con la contraseña verificada y revalida cambios o revocación.
-      // Decisión del propietario: las cuentas de superadmin entran solo con contraseña.
-      // El secreto TOTP sigue cifrado en la base y la activación de fundadores aún lo exige;
-      // restaurar la verificación TOTP de login en este punto la reactiva.
+      // Decisión de los propietarios (reconfirmada el 2026-11-29): las cuentas de superadmin
+      // entran solo con contraseña. Compensan: contraseña de 15+, bloqueo progresivo, inactividad
+      // de 30 minutos y registro de cada acceso en security_events.
       const latest = requireValue((await sql.query<User & { password_hash: string }>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
       if (latest.password_hash !== user.password_hash) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
       await sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')", [tokenHash(token), user.id]);
+      await clearFailures(sql, rules[0]!.key);
+      if (user.platform_admin)
+        await securityEvent(null, sql, { event: 'auth.platform_login', outcome: 'SUCCEEDED', userId: user.id, request });
     });
     reply.header('Cache-Control', 'no-store');
     return { token, expiresIn: 28800, mustChangePassword: user.must_change_password };
@@ -193,10 +235,23 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
     if (user.platform_admin && body.newPassword.length < passwordPolicy.platformMin)
       throw new HttpError(400, 'PASSWORD_TOO_SHORT', 'Las cuentas de superadmin necesitan al menos ' + passwordPolicy.platformMin + ' caracteres');
     if (body.currentPassword === body.newPassword) throw new HttpError(400, 'PASSWORD_UNCHANGED', 'Elige una contraseña nueva');
+    assertStrongPassword(body.newPassword, { email: user.email, names: [user.display_name] });
+    // Una sesión robada no puede adivinar la contraseña actual: 5 fallos bloquean el cambio.
+    const rules = [{ key: throttleKey('pwd', user.id), threshold: 5, baseSeconds: 300, maxSeconds: 3600 }];
+    const waiting = await db.tx((sql) => lockedFor(sql, rules));
+    if (waiting > 0) throw tooManyAttempts(waiting);
     const encoded = await hashPassword(body.newPassword);
+    const current = requireValue((await db.tx((sql) => sql.query<{ password_hash: string }>('SELECT password_hash FROM auth_users WHERE id=$1', [user.id])))[0]);
+    if (!await checkPassword(current.password_hash, body.currentPassword)) {
+      await db.tx((sql) => recordFailure(sql, rules));
+      await securityEvent(db, null, { event: 'auth.password_change_failed', outcome: 'FAILED', userId: user.id, tenantId: user.tenant_id, request });
+      throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+    }
     await db.tx(async (sql) => {
       const row = requireValue((await sql.query<{ password_hash: string }>('SELECT password_hash FROM auth_users WHERE id=$1 FOR UPDATE', [user.id]))[0]);
-      if (!await checkPassword(row.password_hash, body.currentPassword)) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+      // La contraseña no cambió entre la verificación y el bloqueo de la fila.
+      if (row.password_hash !== current.password_hash) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
+      await clearFailures(sql, rules[0]!.key);
       await sql.query('UPDATE auth_users SET password_hash=$1,must_change_password=false WHERE id=$2', [encoded, user.id]);
       await sql.query('DELETE FROM auth_sessions WHERE user_id=$1', [user.id]);
       if (user.tenant_id) await audit(sql, user, 'user.password_changed', user.id);

@@ -388,7 +388,9 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       try {
         const send = (url: string, body: object) =>
           isolated.inject({ method: 'POST', url, payload: body, remoteAddress: '127.9.1.1' });
-        for (let attempt = 0; attempt < 5; attempt++)
+        // Cada correo escrito tiene su propia cuota, exista o no: correos inventados no
+        // comparten un contador que permita distinguirlos de las cuentas reales (enumeración).
+        for (let attempt = 0; attempt < 6; attempt++)
           assert.equal(
             (
               await send('/v1/auth/login', {
@@ -398,15 +400,13 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
             ).statusCode,
             401,
           );
-        assert.equal(
-          (
-            await send('/v1/auth/login', {
-              email: randomUUID() + '@example.test',
-              password: 'invalid',
-            })
-          ).statusCode,
-          429,
-        );
+        const guessed = randomUUID() + '@example.test';
+        for (let attempt = 0; attempt < 5; attempt++)
+          assert.equal((await send('/v1/auth/login', { email: guessed, password: 'invalid' })).statusCode, 401);
+        const locked = await send('/v1/auth/login', { email: guessed, password: 'invalid' });
+        assert.equal(locked.statusCode, 429);
+        assert.equal(locked.json().error, 'TOO_MANY_ATTEMPTS');
+        assert.ok(Number(locked.headers['retry-after']) > 0);
         assert.equal(
           (await send('/v1/auth/login', { email: owner.email, password: owner.password }))
             .statusCode,
