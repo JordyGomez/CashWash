@@ -197,6 +197,8 @@ export async function runMaintenance(db: Database, deps: JobDeps, trigger: 'SCHE
     // Las sesiones vencidas ya no autorizan nada (se comparan con expires_at), pero quedaban
     // para siempre en la tabla. Se purgan un día después de vencer.
     summary.expiredSessions = (await db.tx((sql) => sql.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '1 day' RETURNING token_hash"))).length;
+    // Los intentos fallidos solo cuentan 15 minutos; se conservan un día para revisión y se purgan.
+    await db.tx((sql) => sql.query("DELETE FROM login_failures WHERE failed_at < now() - interval '1 day'"));
     await db.tx((sql) => sql.query('UPDATE platform_job_runs SET finished_at=now(),summary=$2 WHERE id=$1', [runId, JSON.stringify(summary)]));
     return { runId, summary };
   } catch (error) {

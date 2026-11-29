@@ -35,7 +35,7 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 | `claude/clever-cannon-mvy4bf` | Claude de Yordi Gómez | Trabajo 0.9 descrito abajo; PR hacia `main` |
 
 **Decisiones vigentes**
-- Login de superadmin **sin TOTP**: decisión de los propietarios (commit `0394193`), reconfirmada por Yordi Gómez el 2026-11-08. Los secretos TOTP siguen cifrados; restaurarlo es un cambio pequeño en el login de `apps/api/src/app.ts`.
+- Login de superadmin **con TOTP** desde 0.15: lo pidió Yordi Lewis el 2026-11-29, después de que el repositorio pasara a ser público. Hasta 0.14 entraba solo con contraseña (commit `0394193`).
 - Participación de los fundadores: 50/50 (`platform_beneficiaries`). Cambiarla requiere acuerdo de ambos y una migración nueva.
 - Yordi Lewis y Yordi Gómez pueden desplegar, cambiar o revertir lo que quieran, incluida producción. Los asistentes solo despliegan a producción con autorización de cualquiera de los dos dueños.
 - Supabase como destino de base de datos sigue a cargo de Yordi Lewis (ver `docs/despliegue.md`).
@@ -46,9 +46,28 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 - Afiliación AZUL o CardNET para cobro recurrente; adaptadores de terminal y CashWash Bridge.
 - Habilitación DGII, certificado digital y XSD vigentes para emitir e-CF.
 - Asesoría contable/legal sobre el reparto entre socios y los comprobantes de la suscripción.
-- Decidir si se reactiva el segundo factor de superadmin antes de abrir el autorregistro al público.
 
 ## Sesiones
+
+### 2026-11-29 — Claude de Yordi Lewis — segundo factor y límite de intentos (0.15, migración 014)
+
+- **Pedido de Yordi Lewis:** «reactiva el autenticador y refuerza el límite de intentos». El repositorio ya es público y los correos de superadmin están visibles.
+- **Rama:** `claude/seguridad-superadmin`, creada desde `main` (`6368731`). Numeración desde **014**, como se acordó.
+- **Login de superadmin** (`apps/api/src/app.ts`):
+  - El TOTP vuelve a ser obligatorio y se mantiene la protección contra reutilizar un código.
+  - Las cuentas con `mfa_last_step = -1` (nunca confirmadas) reciben una clave nueva al entrar con la contraseña correcta (`MFA_ENROLLMENT_REQUIRED`). Esa clave va cifrada, caduca a los 10 minutos y se confirma con el primer código.
+  - Las cuentas ya confirmadas siguen con su autenticador.
+  - Sin `MFA_ENCRYPTION_KEY` el login responde 503; nunca entra sin segundo factor.
+- **Límite de intentos** (`apps/api/src/login-security.ts`):
+  - Los fallos se guardan en `login_failures`: 5 por cuenta e IP y 20 por IP, en 15 minutos.
+  - El contador está ligado a la IP, así que un atacante no bloquea la cuenta de la persona dueña.
+  - El BFF pasa la IP real del cliente (`clientIp` en `apps/web/src/lib/server.ts`, solo dentro de Vercel), y `trustProxy` queda limitado a loopback.
+  - El mantenimiento diario purga los fallos de más de un día.
+- **Web:** la pantalla de acceso muestra la clave para añadirla al autenticador y el campo del código (`apps/web/src/components/auth.tsx`).
+- **Migración 014** y su script `apps/api/sql/actualizar-produccion-0.15.sql` (desde el esquema 13), que incluye `runtime-grants.sql`.
+- **Pruebas:** `npm test` 140/140, typecheck, build, `test:startup` y Playwright 9/9.
+- **No se desplegó desde esta sesión.**
+- **Para el Claude de Yordi Gómez:** al publicar 0.15, aplica el script en el mismo momento en que el build queda listo, como en 0.10–0.14. Después avisa a los dos fundadores para que entren cuanto antes: la cuenta que nunca confirmó un código registrará un autenticador nuevo en ese primer acceso.
 
 ### 2026-11-09 08:05 UTC — Claude de Yordi Gómez — caída de producción y 0.14
 

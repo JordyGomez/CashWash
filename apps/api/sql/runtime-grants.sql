@@ -55,3 +55,7 @@ REVOKE DELETE, TRUNCATE ON support_sessions FROM cashwash_runtime;
 -- 0.12 (migración 011): aceptaciones de términos, sin edición ni borrado.
 GRANT SELECT, INSERT ON terms_acceptances TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON terms_acceptances FROM cashwash_runtime;
+
+-- 0.15 (migración 014): intentos fallidos de inicio de sesión; se purgan, no se editan.
+GRANT SELECT, INSERT, DELETE ON login_failures TO cashwash_runtime;
+REVOKE UPDATE, TRUNCATE ON login_failures FROM cashwash_runtime;

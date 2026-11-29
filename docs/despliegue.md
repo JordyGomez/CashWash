@@ -104,3 +104,14 @@ No se desplegó a producción desde esta sesión. El 2026-11-08 se promovió la 
 ## Actualizar a 0.14 (migración 013, vigencia de licencias)
 
 En producción: `apps/api/sql/actualizar-produccion-0.14.sql` (solo desde el esquema 12) junto con el despliegue de producción del build 0.14, con el mismo procedimiento que 0.10–0.13. Esta migración llegó a `main` como `008_license_periods.sql` (PR #3) y se renumeró a 013 porque producción ya tenía 008–012. Advertencia técnica (no una restricción: los dueños pueden publicar lo que quieran): un build anterior a esta integración no arranca contra la base de producción. El 2026-11-09 se promovió un build 0.8 (esquema 8) y producción mostró «No podemos conectar con el servicio» hasta volver a 0.13. Con el migrador: aplicar las migraciones pendientes y reaplicar `runtime-grants.sql` con el propietario del esquema antes de activar el despliegue; la API se niega a arrancar si el esquema no coincide. Después, `/api/health` debe indicar `schemaVersion=13`. La migración solo añade columnas y funciones y amplía los ciclos admitidos: no cambia vencimientos, estados, aprobaciones ni pagos. Asigna `activated_at` y `paid_through` a las licencias ya aprobadas a partir de la fecha de registro de cada empresa y de su vencimiento actual.
+
+## Actualizar a 0.15 (migración 014, segundo factor y límite de intentos)
+
+Mismo procedimiento que 0.10–0.14: `apps/api/sql/actualizar-produccion-0.15.sql` (solo desde el esquema 13; generado con `node scripts/build-upgrade-sql.mjs 13 14 apps/api/sql/actualizar-produccion-0.15.sql`) junto con el despliegue de producción del build 0.15. El script incluye `runtime-grants.sql`. Después, `/api/health` debe indicar `0.15.0` y `schemaVersion=14`.
+
+- **Qué hace la migración:** añade `auth_users.mfa_pending_secret`/`mfa_pending_expires_at` y la tabla `login_failures`. No modifica cuentas, contraseñas ni secretos.
+- **Requisito:** `MFA_ENCRYPTION_KEY` debe ser la misma de siempre. Sin ella el login de superadmin responde 503.
+- **Tras publicar:** cada fundador debe entrar cuanto antes.
+  - La cuenta que ya confirmó un código usa su autenticador de siempre.
+  - La que nunca lo confirmó verá una clave nueva para añadir al autenticador.
+- **No volver a un build anterior a 0.15:** no arranca contra el esquema 14.
