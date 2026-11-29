@@ -10,7 +10,6 @@ export function FounderActivation() {
     email: string;
     invitationCode: string;
     challenge: string;
-    secret: string;
   } | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -32,7 +31,6 @@ export function FounderActivation() {
                 invitationCode: setup.invitationCode,
                 challenge: setup.challenge,
                 password: data.get('password'),
-                code: data.get('code'),
               }
             : { email: data.get('email'), invitationCode: data.get('invitationCode') },
         ),
@@ -60,8 +58,7 @@ export function FounderActivation() {
         <p className="eyebrow">LOSYORDIS · ACCESO DE FUNDADORES</p>
         <h1>Activa tu acceso de superadmin</h1>
         <p className="muted">
-          Necesitas una invitación privada de fundador. Elige tu contraseña y vincula tu
-          autenticador.
+          Necesitas una invitación privada de fundador. Después eliges tu contraseña.
         </p>
         <Notice>{error}</Notice>
         <form onSubmit={submit}>
@@ -91,17 +88,7 @@ export function FounderActivation() {
             ) : (
               <>
                 <p>Activando el acceso de {setup.email}.</p>
-                <p>
-                  Añade una cuenta manualmente en tu autenticador, con clave basada en tiempo
-                  (TOTP):
-                </p>
-                <Field label="Clave para tu autenticador">
-                  <input readOnly value={setup.secret} autoComplete="off" />
-                </Field>
-                <p className="muted">
-                  Guarda esta clave en tu gestor seguro. No la compartas. La confirmación caduca en
-                  10 minutos.
-                </p>
+                <p className="muted">La confirmación caduca en 10 minutos.</p>
                 <Field label="Tu nueva contraseña" help={'Mínimo ' + passwordPolicy.platformMin + ' caracteres. Puedes usar una frase larga.'}>
                   <input
                     name="password"
@@ -120,16 +107,6 @@ export function FounderActivation() {
                     minLength={passwordPolicy.platformMin}
                     maxLength={passwordPolicy.max}
                     autoComplete="new-password"
-                  />
-                </Field>
-                <Field label="Código del autenticador">
-                  <input
-                    name="code"
-                    required
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
                   />
                 </Field>
               </>

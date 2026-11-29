@@ -314,6 +314,9 @@ export function Team({ session, branchId }: { session: Session; branchId: string
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const writable = can(session, 'employees.write') && !session.license.readOnly;
+  // 0.17: solo el equipo de CashWash crea cuentas (en modo soporte). La empresa las solicita.
+  const supportSelf = session.support?.mode === 'self';
+  const [requested, setRequested] = useState('');
   const availableRoles =
     roles.data?.filter(
       (r) => r.name !== 'OWNER' && r.permissions.every((p) => session.permissions.includes(p)),
@@ -324,6 +327,20 @@ export function Team({ session, branchId }: { session: Session; branchId: string
     setBusy(true);
     setError('');
     try {
+      if (!supportSelf) {
+        const role = availableRoles.find((r) => r.id === data.get('roleId'));
+        await api('/support/requests', {
+          method: 'POST',
+          body: {
+            kind: 'NEW_USER',
+            description: String(data.get('note') || '').trim() || 'Nueva persona para el equipo: ' + String(data.get('name')),
+            details: { personName: data.get('name'), roleName: role?.name, branchId },
+          },
+        });
+        setCreating(false);
+        setRequested('Solicitud enviada a soporte. Te avisaremos en Soporte cuando la cuenta esté lista.');
+        return;
+      }
       const result = await api<{ login: string; initialPassword: string }>('/employees', {
         method: 'POST',
         body: { name: data.get('name'), roleId: data.get('roleId'), branchId },
@@ -365,7 +382,7 @@ export function Team({ session, branchId }: { session: Session; branchId: string
       <SectionHeading
         eyebrow="QUIENES HACEN QUE PASE"
         title="Tu equipo"
-        description="Crea accesos individuales y asigna a cada persona solo los permisos que necesita."
+        description="Cada persona tiene su acceso individual con solo los permisos que necesita. Las cuentas nuevas las crea el equipo de CashWash."
         action={
           writable && (
             <button
@@ -377,12 +394,13 @@ export function Team({ session, branchId }: { session: Session; branchId: string
               }}
             >
               <Icon name="plus" />
-              Nueva persona
+              {supportSelf ? 'Nueva persona' : 'Solicitar nueva persona'}
             </button>
           )
         }
       />
       <Notice>{error || employees.error || roles.error}</Notice>
+      <Notice kind="success">{requested}</Notice>
       {employees.loading && !employees.data && <Loading />}
       {people.length ? (
         <div className="table-wrap">
@@ -448,7 +466,7 @@ export function Team({ session, branchId }: { session: Session; branchId: string
         )
       )}
       {creating && (
-        <Dialog title="Añadir persona al equipo" onClose={() => setCreating(false)}>
+        <Dialog title={supportSelf ? 'Añadir persona al equipo' : 'Solicitar una persona nueva'} onClose={() => setCreating(false)}>
           <Notice>{error}</Notice>
           <form onSubmit={create}>
             <fieldset disabled={busy}>
@@ -467,12 +485,18 @@ export function Team({ session, branchId }: { session: Session; branchId: string
                   ))}
                 </select>
               </Field>
+              {!supportSelf && (
+                <Field label="Comentario para soporte (opcional)">
+                  <input name="note" maxLength={500} placeholder="Por ejemplo: entra el lunes en el turno de la tarde" />
+                </Field>
+              )}
               <p className="help">
-                Se creará un identificador interno y una contraseña aleatoria. La persona tendrá que
-                cambiarla al entrar.
+                {supportSelf
+                  ? 'Se creará un identificador interno y una contraseña aleatoria. La persona tendrá que cambiarla al entrar.'
+                  : 'El equipo de CashWash creará la cuenta y te entregará el acceso de forma segura. Puedes seguir la solicitud en Soporte.'}
               </p>
               <button className="button primary" disabled={busy || roles.loading}>
-                {busy ? 'Creando…' : 'Crear acceso'}
+                {busy ? 'Enviando…' : supportSelf ? 'Crear acceso' : 'Enviar solicitud'}
               </button>
             </fieldset>
           </form>

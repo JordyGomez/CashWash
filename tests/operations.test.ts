@@ -1,4 +1,4 @@
-import { testInvitation } from '../scripts/test-access-fixtures.js';
+import { testInvitation, hire, manualAssignment } from '../scripts/test-access-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -17,6 +17,8 @@ test('operaciones de lavado: precio histórico, estados, permisos y concurrencia
     const email = randomUUID() + '@example.test';
     const created = await call('POST', '/v1/auth/register', undefined, { email, password, businessName: 'Pruebas operativas', ownerName: 'Dueño', invitationCode: (await testInvitation(db, email)).invitationCode });
     assert.equal(created.statusCode, 201, created.body);
+    // Estas pruebas cubren la asignación manual; la automática tiene sus propias pruebas.
+    await manualAssignment(db, created.json().tenantId);
     const logged = await call('POST', '/v1/auth/login', undefined, { email, password });
     return { ...created.json(), token: logged.json().token as string };
   }
@@ -89,7 +91,7 @@ test('operaciones de lavado: precio histórico, estados, permisos y concurrencia
   await t.test('asignación valida empresa, sucursal y personal habilitado', async () => {
     const roles = (await call('GET', '/v1/roles', a.token)).json();
     const roleId = roles.find((r: { name: string }) => r.name === 'WASHER').id;
-    const worker = await call('POST', '/v1/employees', a.token, { name: 'Lavador', branchId: a.branchId, roleId });
+    const worker = await hire(app, db, a.token, { name: 'Lavador', branchId: a.branchId, roleId });
     assert.equal(worker.statusCode, 201, worker.body); workerId = worker.json().id;
     const login = await call('POST', '/v1/auth/login', undefined, { email: worker.json().login, password: worker.json().initialPassword });
     assert.equal((await call('POST', '/v1/auth/password', login.json().token, { currentPassword: worker.json().initialPassword, newPassword: password })).statusCode, 204);
@@ -142,7 +144,10 @@ test('operaciones de lavado: precio histórico, estados, permisos y concurrencia
     assert.equal(Object.values(board.json().counts).reduce((s: number, n) => s + Number(n), 0), 0);
     for (const table of ['customers','vehicles','services','service_prices','wash_workflows','wash_orders','wash_order_lines','wash_order_history']) {
       assert.equal((await db.tx((sql) => sql.query('SELECT * FROM ' + table))).length, 0);
-      assert.equal((await db.tx((sql) => sql.query('SELECT * FROM ' + table), b.tenantId)).length, 0);
+      // B solo ve lo suyo: nada, salvo los servicios iniciales de su propia plantilla (0.17).
+      const own = await db.tx((sql) => sql.query<{ tenant_id: string }>('SELECT * FROM ' + table), b.tenantId);
+      if (['services', 'service_prices'].includes(table)) assert.ok(own.length > 0 && own.every((r) => r.tenant_id === b.tenantId));
+      else assert.equal(own.length, 0);
     }
     await assert.rejects(db.tx((sql) => sql.query('DELETE FROM wash_order_history'), a.tenantId), /permission denied|append-only/);
     await assert.rejects(db.tx((sql) => sql.query('UPDATE wash_order_lines SET amount_minor=0'), a.tenantId), /permission denied|append-only/);

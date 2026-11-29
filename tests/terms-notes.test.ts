@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
-import { fixtureAdmin } from '../scripts/test-access-fixtures.js';
+import { fixtureAdmin, hire } from '../scripts/test-access-fixtures.js';
 import { newToken, tokenHash } from '../apps/api/src/security.js';
 import { termsVersion } from '../packages/shared/src/legal.js';
 import { latestRelease, releases } from '../packages/shared/src/release-notes.js';
@@ -58,7 +58,7 @@ test('términos aceptados y registrados; novedades una sola vez y según el rol'
   await call('POST', '/v1/platform/tenants/' + A.tenantId + '/trial', { version: 1, days: 7, modules: ['operations', 'employees'], maxBranches: 1, maxEmployees: 5, reason: 'Prueba autorizada para novedades' });
   const washerRole = (await call('GET', '/v1/roles', undefined, A.token)).json().find((r: any) => r.name === 'WASHER');
   const branch = (await call('GET', '/v1/branches', undefined, A.token)).json()[0];
-  const washer = (await call('POST', '/v1/employees', { name: 'Lavador', branchId: branch.id, roleId: washerRole.id }, A.token)).json();
+  const washer = (await hire(app, db, A.token, { name: 'Lavador', branchId: branch.id, roleId: washerRole.id })).json();
   const newPassword = 'Contraseña nueva del lavador 2026';
   const first = (await call('POST', '/v1/auth/login', { email: washer.login, password: washer.initialPassword }, null)).json().token;
   await call('POST', '/v1/auth/password', { currentPassword: washer.initialPassword, newPassword }, first);

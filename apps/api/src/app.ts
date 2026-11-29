@@ -19,15 +19,19 @@ import { registerFiscal } from './fiscal.js';
 import { registerTerminals } from './terminals.js';
 import { registerTenantDeletion } from './tenant-deletion.js';
 import { isSupportAccount, registerSupport, supportRoleName, supportState } from './support.js';
-import { registerInsights } from './insights.js';
+import { registerInsights, registerReports } from './insights.js';
 import { registerTerms, termsAndNotes } from './terms.js';
 import { licenseAllowsWrites } from './commercial.js';
 import { effectiveLicense, syncLicenseExpiry } from './license-lifecycle.js';
 import { deliverPending } from './reminders.js';
 import { unconfiguredEmail, type EmailProvider } from './email.js';
 import { renewDue } from './license-periods.js';
+import { featureState, registerFeatureAdmin, requireFeature } from './features.js';
+import { registerSupportRequests } from './support-requests.js';
+import { registerPlatformUsers } from './platform-users.js';
+import { registerPasswordReset } from './password-reset.js';
 import { registerOperations } from './operations.js';
-import { checkPassword, decryptSecret, encryptSecret, hashPassword, newPassword, newToken, newTotpSecret, tokenHash, validTotpStep } from './security.js';
+import { checkPassword, hashPassword, newPassword, newToken, tokenHash } from './security.js';
 import { accountKey, assertLoginAllowed, clearLoginFailures, recordLoginFailure } from './login-security.js';
 import { platformAudit } from './platform-auth.js';
 import { HttpError, requireValue } from './errors.js';
@@ -41,7 +45,8 @@ const id = z.string().uuid();
 const label = z.string().trim().min(1).max(120);
 const email = z.email().max(254).transform((v) => v.toLowerCase());
 const password = z.string().min(passwordPolicy.min).max(passwordPolicy.max);
-const loginSchema = z.object({ email, password: z.string().min(1).max(passwordPolicy.max), code: z.string().regex(/^\d{6}$/).optional() }).strict();
+const loginSchema = z.object({ email, password: z.string().min(1).max(passwordPolicy.max), // `code` se acepta y se ignora para no romper pantallas abiertas antes de 0.17.
+  code: z.string().regex(/^\d{6}$/).optional() }).strict();
 const settingSchema = z.object({ name: label, legalName: label.nullable().optional(), rnc: z.string().regex(/^(\d{9}|\d{11})$/).nullable().optional(), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i), timezone: z.string().trim().min(1).max(64).optional(), version: z.number().int().positive() }).strict();
 
 export { licenseAllowsWrites } from './commercial.js';
@@ -151,7 +156,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   app.post('/v1/auth/login', { config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (request: FastifyRequest) => 'login:ip:' + request.ip } } }, async (request, reply) => {
     const body = loginSchema.parse(request.body);
     const ip = request.ip;
-    type LoginRow = User & { password_hash: string; mfa_secret: string | null; mfa_last_step: number; mfa_pending_secret: string | null; mfa_pending_expires_at: Date | string | null };
+    type LoginRow = User & { password_hash: string };
     const user = await db.tx(async (sql) => (await sql.query<LoginRow>('SELECT * FROM auth_users WHERE email=$1 AND active', [body.email]))[0]);
     // El límite por cuenta usa el correo escrito, exista o no: así un correo inexistente se
     // bloquea igual que uno real y el 429 no revela qué cuentas existen.
@@ -172,57 +177,16 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
       throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
     }
     const token = newToken();
-    const outcome = await db.tx(async (sql): Promise<{ kind: 'ok' | 'mfa-required' | 'invalid-mfa' } | { kind: 'enroll'; secret: string }> => {
-      // Serializa el segundo factor y revalida cambios o revocación durante la verificación Argon2.
+    await db.tx(async (sql) => {
+      // Revalida cambios o revocación ocurridos durante la verificación Argon2.
       const latest = requireValue((await sql.query<LoginRow>('SELECT * FROM auth_users WHERE id=$1 AND active FOR UPDATE', [user.id]))[0], 401, 'INVALID_CREDENTIALS');
       if (latest.password_hash !== user.password_hash) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Credenciales incorrectas');
-      if (latest.platform_admin) {
-        const key = options.mfaKey;
-        if (!key) throw new HttpError(503, 'MFA_NOT_CONFIGURED', 'El segundo factor no está configurado en el servidor');
-        if (Number(latest.mfa_last_step) < 0) {
-          // La cuenta nunca confirmó un código: configura un autenticador nuevo y lo confirma ahora.
-          // No es más débil que la cuenta sin confirmar; una vez confirmado, el código es obligatorio.
-          const pending = latest.mfa_pending_secret && latest.mfa_pending_expires_at &&
-            new Date(latest.mfa_pending_expires_at).getTime() > Date.now() ? latest.mfa_pending_secret : null;
-          if (!pending || !body.code) {
-            const secret = pending ? decryptSecret(pending, key) : newTotpSecret();
-            if (!pending)
-              await sql.query("UPDATE auth_users SET mfa_pending_secret=$1,mfa_pending_expires_at=now()+interval '10 minutes' WHERE id=$2", [encryptSecret(secret, key), user.id]);
-            return { kind: 'enroll', secret };
-          }
-          const step = validTotpStep(decryptSecret(pending, key), body.code, -1);
-          if (step === null) return { kind: 'invalid-mfa' };
-          await sql.query('UPDATE auth_users SET mfa_secret=mfa_pending_secret,mfa_last_step=$1,mfa_pending_secret=NULL,mfa_pending_expires_at=NULL WHERE id=$2', [step, user.id]);
-          await platformAudit(sql, user.id, 'mfa.enrolled', user.id);
-        } else {
-          if (!body.code) return { kind: 'mfa-required' };
-          const step = validTotpStep(decryptSecret(requireValue(latest.mfa_secret, 401, 'MFA_REQUIRED'), key), body.code, Number(latest.mfa_last_step));
-          if (step === null) return { kind: 'invalid-mfa' };
-          await sql.query('UPDATE auth_users SET mfa_last_step=$1 WHERE id=$2', [step, user.id]);
-        }
-      }
       await clearLoginFailures(sql, account, ip);
       await sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')", [tokenHash(token), user.id]);
       if (user.platform_admin)
         await securityEvent(null, sql, { event: 'auth.platform_login', outcome: 'SUCCEEDED', userId: user.id, request });
-      return { kind: 'ok' };
     });
     reply.header('Cache-Control', 'no-store');
-    if (outcome.kind === 'enroll')
-      return reply.code(401).send({
-        error: 'MFA_ENROLLMENT_REQUIRED',
-        message: 'Configura tu autenticador: añade esta clave y escribe el código de 6 dígitos.',
-        enrollment: {
-          secret: outcome.secret,
-          uri: 'otpauth://totp/CashWash:' + encodeURIComponent(user.email) + '?secret=' + outcome.secret + '&issuer=CashWash',
-        },
-      });
-    if (outcome.kind === 'mfa-required') throw new HttpError(401, 'MFA_REQUIRED', 'Introduce el código de tu autenticador');
-    if (outcome.kind === 'invalid-mfa') {
-      await recordLoginFailure(db, user.id, ip, account);
-      await securityEvent(db, null, { event: 'auth.mfa_failed', outcome: 'FAILED', userId: user.id, request });
-      throw new HttpError(401, 'INVALID_MFA', 'Código inválido o ya utilizado');
-    }
     return { token, expiresIn: 28800, mustChangePassword: user.must_change_password };
   });
   app.get('/v1/me', async (request) => { const user = await currentUser(request, true); return { id: user.id, email: user.email, name: user.display_name, tenantId: user.tenant_id, branchId: user.branch_id, platformAdmin: user.platform_admin, mustChangePassword: user.must_change_password }; });
@@ -256,6 +220,9 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
         // Términos pendientes (solo propietario) y novedades que esta persona aún no vio.
         ...(await termsAndNotes(sql, c)),
         modules: await moduleSnapshot(sql, c),
+        // Funcionalidades activas para la empresa (decididas por LosYordis) y sucursales existentes.
+        features: await featureState(sql, c.license as never),
+        branchCount: (await sql.query<{ n: number }>('SELECT count(*)::int AS n FROM branches'))[0]!.n,
         observedAt: new Date().toISOString(),
       };
     });
@@ -327,6 +294,7 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
       // Una fila de licencia serializa los límites por negocio, incluso en procesos distintos.
       await sql.query('SELECT tenant_id FROM licenses FOR UPDATE');
       const count = (await sql.query<{ count: number }>('SELECT count(*)::int AS count FROM branches'))[0]!.count;
+      if (count >= 1) await requireFeature(sql, 'multi_branch');
       if (count >= c.license.max_branches) throw new HttpError(403, 'BRANCH_LIMIT', 'Alcanzaste el límite de sucursales');
       const row = (await sql.query('INSERT INTO branches(id,tenant_id,name,address) VALUES ($1,$2,$3,$4) RETURNING *', [randomUUID(), c.user.tenant_id, body.name, body.address]))[0];
       await audit(sql, c.user, 'branch.created', row!.id as string);
@@ -352,6 +320,10 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   }));
   app.post('/v1/employees', async (request, reply) => {
     const result = await tenantAction(request, 'employees.write', true, async (sql, c) => {
+      // 0.17: solo LosYordis crea cuentas. La empresa lo pide desde Soporte; el bloqueo vale
+      // también para llamadas directas a la API, aunque el botón no se muestre.
+      if (!isSupportAccount(c.user))
+        throw new HttpError(403, 'USER_CREATION_RESTRICTED', 'Las cuentas nuevas las crea el equipo de CashWash. Pídela desde Soporte.');
       await requireEmployees(sql, c);
       const body = z.object({ name: label, branchId: id, roleId: id }).strict().parse(request.body);
       if (c.user.branch_id && c.user.branch_id !== body.branchId) throw new HttpError(403, 'BRANCH_FORBIDDEN', 'Sucursal no autorizada');
@@ -420,7 +392,12 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   registerTenantDeletion(app, db, currentUser, audit);
   registerSupport(app, db, currentUser, tenantAction, audit);
   registerInsights(app, tenantAction);
+  registerReports(app, tenantAction);
   registerTerms(app, db, currentUser, tenantAction);
+  registerFeatureAdmin(app, db, currentUser);
+  registerSupportRequests(app, db, currentUser, tenantAction as never);
+  registerPlatformUsers(app, db, currentUser);
+  registerPasswordReset(app, db, { email, appOrigin });
   app.post('/v1/integrations/:provider/activate', async (request) => {
     await tenantAction(request, 'modules.write', true, async () => undefined);
     z.enum(['dgii','cardnet','azul']).parse((request.params as { provider: string }).provider);

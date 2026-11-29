@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
-import { testInvitation } from '../scripts/test-access-fixtures.js';
+import { testInvitation, hire, manualAssignment } from '../scripts/test-access-fixtures.js';
 
 test('áreas por sucursal: capacidad concurrente, permisos y preservación histórica', async (t) => {
   const db = await connectDatabase({ url: process.env.TEST_DATABASE_URL }), app = await buildApp(db);
@@ -18,12 +18,14 @@ test('áreas por sucursal: capacidad concurrente, permisos y preservación hist�
     const email = randomUUID() + '@example.test';
     const registered = await call('POST', '/v1/auth/register', undefined, { email, password, businessName: 'Áreas de prueba', ownerName: 'Dueño', invitationCode: (await testInvitation(db, email, { maxBranches: 2 })).invitationCode });
     assert.equal(registered.statusCode, 201, registered.body);
+    // Estas pruebas cubren la asignación manual; la automática tiene sus propias pruebas.
+    await manualAssignment(db, registered.json().tenantId);
     return { ...registered.json(), token: (await call('POST', '/v1/auth/login', undefined, { email, password })).json().token as string };
   }
   const owner = await account(), foreign = await account();
   const roles = (await call('GET', '/v1/roles', owner.token)).json();
   async function employee(role: string) {
-    const response = await call('POST', '/v1/employees', owner.token, { name: role, branchId: owner.branchId, roleId: roles.find((r: { name: string }) => r.name === role).id });
+    const response = await hire(app, db, owner.token, { name: role, branchId: owner.branchId, roleId: roles.find((r: { name: string }) => r.name === role).id });
     assert.equal(response.statusCode, 201, response.body);
     const user = response.json();
     const initial = await call('POST', '/v1/auth/login', undefined, { email: user.login, password: user.initialPassword });

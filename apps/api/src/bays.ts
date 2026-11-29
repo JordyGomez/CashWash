@@ -1,3 +1,4 @@
+import { requireFeature } from './features.js';
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -32,6 +33,8 @@ export function registerBays(app: FastifyInstance, tenantAction: TenantAction, a
     return tenantAction(request, 'orders.read', false, async (sql, c) => {
       if (!c.permissions.some((p) => ['workflow.write', 'orders.create', 'orders.assign'].includes(p)))
         throw new HttpError(403, 'FORBIDDEN', 'No tienes permiso para consultar áreas de lavado');
+      // Áreas desactivadas por LosYordis: la recepción simplemente no ofrece áreas.
+      if ((await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_features WHERE feature_key='wash_areas'"))[0]?.enabled === false) return [];
       const q = z.object({
         branchId: z.uuid(), includeInactive: z.enum(['true', 'false']).default('false'),
         limit: z.coerce.number().int().min(1).max(500).default(100), after: z.uuid().optional(),
@@ -49,6 +52,7 @@ export function registerBays(app: FastifyInstance, tenantAction: TenantAction, a
   });
   app.post('/v1/bays', async (request, reply) => {
     const result = await tenantAction(request, 'workflow.write', true, async (sql, c) => {
+      await requireFeature(sql, 'wash_areas');
       const b = z.object({ branchId: z.uuid(), name: z.string().trim().min(1).max(120), capacity: z.number().int().min(1).max(1000).default(1) }).strict().parse(request.body);
       if (c.user.branch_id && c.user.branch_id !== b.branchId) throw new HttpError(404, 'NOT_FOUND', 'Sucursal no disponible');
       requireValue((await sql.query('SELECT id FROM branches WHERE id=$1 FOR UPDATE', [b.branchId]))[0]);
@@ -63,6 +67,7 @@ export function registerBays(app: FastifyInstance, tenantAction: TenantAction, a
   app.patch('/v1/bays/:id', (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     return tenantAction(request, 'workflow.write', true, async (sql, c) => {
+      await requireFeature(sql, 'wash_areas');
       const id = z.uuid().parse((request.params as { id: string }).id);
       const b = z.object({ name: z.string().trim().min(1).max(120), capacity: z.number().int().min(1).max(1000), active: z.boolean(), version: z.number().int().positive() }).strict().parse(request.body);
       const before = requireValue((await sql.query<Bay>('SELECT * FROM wash_bays WHERE id=$1 AND ($2::uuid IS NULL OR branch_id=$2) FOR UPDATE', [id, c.user.branch_id]))[0]);

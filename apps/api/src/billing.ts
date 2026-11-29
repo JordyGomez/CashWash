@@ -1,3 +1,4 @@
+import { requireFeature } from './features.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
@@ -589,6 +590,7 @@ export function registerBilling(app: FastifyInstance, tenantAction: TenantAction
     const account = await balance(sql, current);
     let sale = account.sale;
     const discount = b.discountMinor ?? sale?.discount_minor ?? 0;
+    if (!sale && discount > 0) await requireFeature(sql, 'discounts');
     if (
       sale &&
       (discount !== sale.discount_minor ||
@@ -731,6 +733,7 @@ export function registerBilling(app: FastifyInstance, tenantAction: TenantAction
     'billing.refund',
     z.object({ sessionId: uuid, reason, reference }).strict(),
     async (sql, c, b, cmd, request) => {
+      await requireFeature(sql, 'refunds');
       const prior = await replay(sql, 'payment_refunds', cmd, c);
       if (prior) return { value: visible(prior), replayed: true };
       const payment = await receipt(sql, c, uuid.parse((request.params as { id: string }).id));
@@ -803,6 +806,7 @@ export function registerBilling(app: FastifyInstance, tenantAction: TenantAction
   );
   app.get('/v1/billing/reports', (request) =>
     tenantAction(request, 'billing.reports', false, async (sql, c) => {
+      await requireFeature(sql, 'reports');
       const q = z
         .object({ branchId: uuid.optional(), from: z.iso.datetime(), until: z.iso.datetime() })
         .strict()

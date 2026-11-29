@@ -4,47 +4,42 @@ Implementado: Argon2id (19 MiB, dos iteraciones, paralelismo uno), contraseñas 
 
 Las cuentas de empleados reciben contraseñas aleatorias individuales, se muestran una sola vez en respuesta no cacheable y deben cambiarse. El reset requiere permisos, alcance de sucursal y dominio del rol objetivo; revoca todas las sesiones.
 
-Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña inicial configurada privadamente, cambio inicial obligatorio y TOTP obligatorio en el login (reactivado en 0.15, ver abajo). Se rechaza reutilizar el mismo paso TOTP. El secreto se cifra mediante AES-256-GCM con MFA_ENCRYPTION_KEY. No hay cuentas automáticas, contraseñas iniciales incorporadas al código ni rutas secretas. La activación web de los fundadores requiere una invitación privada emitida por el operador, una contraseña propia y la confirmación de TOTP; no concede privilegios por conocer un correo fundador.
+Superadmins: aprovisionamiento explícito de los correos fundadores, contraseña inicial configurada privadamente, cambio inicial obligatorio y login con correo y contraseña (desde 0.17, ver abajo). No hay cuentas automáticas, contraseñas iniciales incorporadas al código ni rutas secretas. La activación web de los fundadores requiere una invitación privada emitida por el operador, y una contraseña propia; no concede privilegios por conocer un correo fundador.
 
 La API recibe tokens por Authorization y no expone CORS permisivo. El navegador accede mediante el BFF de Next.js: cookie HttpOnly, SameSite=Lax, ocho horas y Secure cuando WEB_ORIGIN usa HTTPS. No se devuelven tokens al JavaScript ni se guardan en localStorage. Las escrituras exigen Origin exacto, contenido JSON y hasta 32 KiB; se rechaza Sec-Fetch-Site=cross-site. Las rutas del proxy tienen una lista cerrada y el Authorization del navegador se ignora. Respuestas privadas no cacheables y revocación al cerrar/cambiar contraseña. El despliegue público debe usar HTTPS y un origen explícito.
 
-La web configura nosniff, DENY/frame-ancestors, referrer-policy, restricciones de dispositivos y CSP de base/formularios/objetos. React escapa contenido y no se usa HTML arbitrario. Antes de exposición pública falta endurecer CSP de scripts con nonces, revisar dependencias y configurar el proxy de confianza para límites de acceso. El límite general distingue usuarios con sesión válida detrás del BFF; tokens falsos comparten el límite de su IP. Login limita por cuenta existente; direcciones desconocidas comparten la cuota anónima. Las invitaciones válidas tienen una cuota propia verificada en la base; códigos inventados comparten la cuota anónima. Estos límites se ejecutan después de analizar el JSON con tamaño acotado. Sigue pendiente una defensa distribuida entre procesos.
+La web configura nosniff, DENY/frame-ancestors, referrer-policy, restricciones de dispositivos y CSP de base/formularios/objetos. React escapa contenido y no se usa HTML arbitrario (el script del tema automático en `layout.tsx` es texto constante). Antes de exposición pública falta endurecer CSP de scripts con nonces, revisar dependencias y configurar el proxy de confianza para límites de acceso. El límite general distingue usuarios con sesión válida detrás del BFF; tokens falsos comparten el límite de su IP. Login limita por cuenta existente; direcciones desconocidas comparten la cuota anónima. Las invitaciones válidas tienen una cuota propia verificada en la base; códigos inventados comparten la cuota anónima. Estos límites se ejecutan después de analizar el JSON con tamaño acotado. Sigue pendiente una defensa distribuida entre procesos.
 
 ## Activación web del fundador
 
 El operador emite una invitación mediante `npm run admin:invite -- correo-fundador` en una terminal privada y con DATABASE_URL de runtime configurada. Solo admite los dos correos fundadores autorizados; rechaza cuentas ya existentes, revoca invitaciones anteriores sin consumir y registra la emisión. No se crea una cuenta ni una sesión hasta completar la activación.
 
-Abrir `/superadmin/activar`, introducir el correo y código privado, añadir manualmente la clave TOTP a un autenticador y elegir una contraseña de al menos 15 caracteres. Confirmar con un código TOTP válido dentro de 10 minutos. La invitación caduca en 48 horas y se consume transaccionalmente una sola vez. El servidor cifra la clave TOTP, guarda únicamente hashes de invitación/challenge y sesión, y nunca devuelve la sesión al JavaScript del navegador. La contraseña elegida durante la activación sustituye la entrega de una contraseña temporal. El login posterior de un superadmin requiere la contraseña y un código nuevo del autenticador.
+Abrir `/superadmin/activar`, introducir el correo y código privado y, en los 10 minutos siguientes, elegir una contraseña de al menos 15 caracteres. La invitación caduca en 48 horas y se consume transaccionalmente una sola vez. El servidor guarda únicamente hashes de invitación/challenge y sesión, y nunca devuelve la sesión al JavaScript del navegador. La contraseña elegida durante la activación sustituye la entrega de una contraseña temporal. Después, el superadmin entra con su correo y su contraseña.
 
 ## Cuentas fundadoras del despliegue actual
 
-Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas tienen cambio de contraseña obligatorio. Desde 0.15 su login vuelve a exigir TOTP. El cambio debe tener entre 15 y 1024 caracteres y revoca las sesiones existentes.
+Las cuentas `jordygtbusiness@gmail.com` y `yordilewis@gmail.com` están aprovisionadas expresamente en producción. Su contraseña inicial se configuró a petición del propietario mediante un proceso privado; no se almacena en Git ni en la configuración pública. Ambas tienen cambio de contraseña obligatorio. El cambio debe tener entre 15 y 1024 caracteres y revoca las sesiones existentes.
 
-Los fundadores entran en `/superadmin` con su correo, su contraseña y el código de seis dígitos del autenticador.
-
-- **Cuenta que ya confirmó un código** (`mfa_last_step >= 0`): usa el autenticador que ya tenía; la clave correspondiente está en las variables privadas de Vercel (`CASHWASH_FOUNDER_TOTP_JORDY` o `CASHWASH_FOUNDER_TOTP_YORDI`).
-- **Cuenta que nunca confirmó un código** (`mfa_last_step = -1`): al entrar con la contraseña correcta, la pantalla muestra una clave nueva para añadirla al autenticador (Google Authenticator, Microsoft Authenticator, 1Password…) y pide el primer código. La clave pendiente va cifrada, caduca a los 10 minutos y solo pasa a ser la definitiva al confirmar un código válido (`mfa.enrolled` en la auditoría de plataforma). Desde entonces el código es obligatorio y no se vuelve a ofrecer otra alta.
-- Riesgo de la alta en el login: quien tenga la contraseña antes que la persona dueña podría registrar su propio autenticador. Por eso conviene entrar en cuanto se publique 0.15 y, si la contraseña pudo haberse filtrado, cambiarla antes. Si una cuenta queda en manos equivocadas, el operador de la base la recupera poniendo `mfa_last_step=-1` y una contraseña nueva por el proceso privado.
-- Sin `MFA_ENCRYPTION_KEY` el login de superadmin devuelve 503 `MFA_NOT_CONFIGURED`: nunca entra sin segundo factor.
+Los fundadores entran en `/superadmin` con su correo y su contraseña. Siguen activos el límite de intentos compartido, la expiración de sesiones (30 minutos de inactividad y 8 horas en total) y el registro de entradas en `security_events`. Las columnas antiguas `mfa_*` de `auth_users` se conservan sin uso.
 
 Las invitaciones iniciales anteriores se revocaron y sus variables `CASHWASH_FOUNDER_INVITE_*` se retiraron. Estas cuentas ya existentes usan el login normal, no `/superadmin/activar`. La herramienta de invitación continúa disponible para aprovisionamientos futuros y nunca restablece una cuenta existente.
 
-Las claves TOTP y contraseñas se mantienen fuera de mensajes, logs, enlaces y variables NEXT_PUBLIC. El superadmin inicia sesión con contraseña y segundo factor. Las sesiones con cambio de contraseña pendiente no pueden emitir invitaciones ni administrar licencias.
+Las contraseñas se mantienen fuera de mensajes, logs, enlaces y variables NEXT_PUBLIC. El superadmin inicia sesión con su contraseña. Las sesiones con cambio de contraseña pendiente no pueden emitir invitaciones ni administrar licencias.
 
 ## Aprovisionamiento por terminal del fundador
 
-En una terminal privada e interactiva, con el servicio detenido para PGlite, definir MFA_ENCRYPTION_KEY mediante el gestor de secretos y ejecutar:
+En una terminal privada e interactiva, con el servicio detenido para PGlite, ejecutar:
 
 ~~~sh
 npm run admin:provision -- jordygtbusiness@gmail.com
 npm run admin:provision -- yordilewis@gmail.com
 ~~~
 
-La utilidad se niega a ejecutarse con salida redirigida a logs. Copiar la contraseña individual al gestor seguro y registrar el secreto TOTP en un autenticador. Conservar la clave de cifrado en el gestor; perderla impide descifrar MFA. No enviarla por chat ni añadirla a Git. La herramienta no restablece una cuenta existente.
+La utilidad se niega a ejecutarse con salida redirigida a logs. Copiar la contraseña individual al gestor seguro. No enviarla por chat ni añadirla a Git. La herramienta no restablece una cuenta existente.
 
 ## Requisitos antes de producción
 
-Auditoría independiente; recuperación de MFA completa (hoy la hace el operador de la base); verificación de correo e invitaciones; control de contraseñas comprometidas; recuperación del dueño sin soporte inseguro; rotación de claves; TLS; CSP de scripts y límites de acceso del BFF; gestión de secretos; roles SQL mínimos; alertas; retención y minimización de datos conforme a asesoría legal sobre Ley 172-13. El límite de intentos de login es compartido (en la base); el resto del rate limit sigue siendo por proceso.
+Auditoría independiente; verificación de correo e invitaciones; control de contraseñas comprometidas; recuperación del dueño sin soporte inseguro; rotación de claves; TLS; CSP de scripts y límites de acceso del BFF; gestión de secretos; roles SQL mínimos; alertas; retención y minimización de datos conforme a asesoría legal sobre Ley 172-13. El límite de intentos de login es compartido (en la base); el resto del rate limit sigue siendo por proceso.
 
 Backups cifrados y restauración probada, alta disponibilidad, monitoreo y soporte temporal con autorización aún no están implementados. No registrar PAN, PIN o CVV. No hay almacenamiento de credenciales de adquirentes o certificados fiscales.
 
@@ -65,7 +60,7 @@ Cambios de seguridad incluidos:
 - Purga diaria de sesiones vencidas.
 - Revisión con la skill `security-review` sobre toda la rama: sin hallazgos de severidad alta o media.
 
-Hasta 0.14 el login de superadmin no pedía segundo factor (decisión de los propietarios del 2026-11-08). En 0.15 se reactivó TOTP, a petición de Yordi Lewis, después de que el repositorio pasara a ser público y los correos de superadmin quedaran visibles.
+Hasta 0.14 el login de superadmin no pedía segundo factor (decisión de los propietarios del 2026-11-08). En 0.15 se reactivó TOTP a petición de Yordi Lewis y en 0.17 se retiró de nuevo por orden de Yordi Gómez: el superadmin entra con correo y contraseña.
 
 Pendiente: verificación de propiedad del correo en el autorregistro (requiere el proveedor de correo), CAPTCHA o similar si aparecen registros automatizados y límites distribuidos para el resto de rutas.
 
@@ -95,7 +90,7 @@ La longitud la elige cada persona: mínimo 8 caracteres y máximo técnico de 10
 
 ## Límite de intentos de inicio de sesión (0.15, migración 014)
 
-- **Compartido entre instancias:** cada fallo (contraseña equivocada, cuenta inexistente o código TOTP inválido) se guarda en `login_failures`, no en la memoria del proceso. En Vercel cada invocación puede caer en una instancia distinta y el límite sigue valiendo.
+- **Compartido entre instancias:** cada fallo (contraseña equivocada, o cuenta inexistente) se guarda en `login_failures`, no en la memoria del proceso. En Vercel cada invocación puede caer en una instancia distinta y el límite sigue valiendo.
 - **Topes, en una ventana de 15 minutos:** 5 fallos para una misma cuenta desde la misma IP y 20 fallos desde una IP para cualquier cuenta, incluidas las inexistentes. Al superarlos se responde 429 `TOO_MANY_ATTEMPTS`, aunque la contraseña sea correcta.
 - **Sin bloqueo de la cuenta ajena:** el contador por cuenta va ligado a la IP, así que un atacante no deja fuera a la persona dueña, que entra desde otra dirección. Un acceso correcto borra los fallos de esa cuenta desde esa IP.
 - **Primera barrera en memoria:** 30 peticiones por minuto e IP, antes de tocar la base.
@@ -119,4 +114,4 @@ Ver [docs/security/](security/SECURITY_AUDIT.md): auditoría con 20 hallazgos cl
 - **Monitoreo:** `security_events` append-only, visible en `/superadmin`.
 - **Cadena de suministro:** Next.js 16.4.6 (7 avisos de seguridad en 16.4.2) y job de seguridad en CI.
 
-El segundo factor de superadmin lo reactivó Yordi Lewis en 0.15; esta auditoría lo conserva tal cual.
+Acceso de superadmin: correo y contraseña desde 0.17 (decisión de los dueños).

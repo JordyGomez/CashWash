@@ -1,8 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { totp } from '../../apps/api/src/security.js';
 
-test('fundador activa MFA, concede licencia por invitación y suspende sin ampliar permisos del dueño', async ({
+test('fundador activa su acceso, concede licencia por invitación y suspende sin ampliar permisos del dueño', async ({
   page,
   browser,
 }) => {
@@ -26,17 +25,14 @@ test('fundador activa MFA, concede licencia por invitación y suspende sin ampli
     .getByLabel('Código privado de activación', { exact: true })
     .fill(founder.invitationCode);
   await page.getByRole('button', { name: 'Configurar mi acceso', exact: true }).click();
-  const seed = page.getByLabel('Clave para tu autenticador', { exact: true });
-  await expect(seed).toBeVisible();
+  await expect(page.getByLabel('Tu nueva contraseña', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Código del autenticador', { exact: true })).toHaveCount(0);
   await page
     .getByLabel('Tu nueva contraseña', { exact: true })
     .fill('Contraseña privada de prueba del fundador 2026');
   await page
     .getByLabel('Confirmar tu contraseña', { exact: true })
     .fill('Contraseña privada de prueba del fundador 2026');
-  await page
-    .getByLabel('Código del autenticador', { exact: true })
-    .fill(totp(await seed.inputValue()));
   const activation = page.waitForResponse((r) => r.url().endsWith('/api/auth/founder/complete'));
   await page.getByRole('button', { name: 'Activar mi superadmin', exact: true }).click();
   const result = await (await activation).json();

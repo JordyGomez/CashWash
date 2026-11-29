@@ -105,7 +105,6 @@ export function Settings({
             <p className="help">LosYordis autoriza las renovaciones y los cambios de plan. <a href="/terminos" target="_blank" rel="noreferrer">Ver términos y condiciones</a></p>
           </section>
           <FiscalReadiness />
-          <SupportHistory />
           <section className="surface">
             <h2>Identidad del negocio</h2>
             <p className="help">Estos datos identifican tu empresa dentro de la plataforma.</p>
@@ -497,27 +496,3 @@ function FiscalReadiness() {
   );
 }
 
-type SupportVisit = { id: string; admin_name: string; reason: string; started_at: string; expires_at: string; ended_at: string | null; active: boolean };
-/** Transparencia: cada vez que LosYordis entró en modo soporte, quién, por qué y cuánto duró. */
-function SupportHistory() {
-  const visits = useResource<SupportVisit[]>('/support/sessions');
-  return (
-    <section className="surface">
-      <h2>Accesos de soporte de LosYordis</h2>
-      <p className="help">Cuando LosYordis entra a tu panel para ayudarte verás un ojito arriba. Aquí queda el registro de cada acceso; lo que hagan aparece con su nombre en el historial.</p>
-      {!visits.data ? <Loading /> : visits.data.length === 0 ? <p className="help">Nadie de LosYordis ha entrado a tu panel.</p> : (
-        <ul className="support-visits">
-          {visits.data.map((v) => (
-            <li key={v.id} className={v.active ? 'active' : ''}>
-              <Icon name="eye" size={15} />
-              <div>
-                <strong>{v.admin_name}{v.active ? ' · ahora mismo' : ''}</strong>
-                <span>{formatDate(v.started_at, true)} · {v.reason}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
-import { testInvitation } from '../scripts/test-access-fixtures.js';
+import { testInvitation, hire, manualAssignment } from '../scripts/test-access-fixtures.js';
 
 test('historial completo de órdenes, fechas del negocio y páginas con permisos', async (t) => {
   const db = await connectDatabase({ url: process.env.TEST_DATABASE_URL }), app = await buildApp(db);
@@ -19,6 +19,8 @@ test('historial completo de órdenes, fechas del negocio y páginas con permisos
       email, password, businessName: 'Historial de prueba', ownerName: 'Dueño del historial', invitationCode: invitation.invitationCode,
     });
     assert.equal(registered.statusCode, 201, registered.body);
+    // Estas pruebas cubren la asignación manual; la automática tiene sus propias pruebas.
+    await manualAssignment(db, registered.json().tenantId);
     const login = await call('POST', '/v1/auth/login', undefined, { email, password });
     assert.equal(login.statusCode, 200, login.body);
     return { ...registered.json(), token: login.json().token as string };
@@ -29,7 +31,7 @@ test('historial completo de órdenes, fechas del negocio y páginas con permisos
   const otherBranch = second.json().id as string;
   const roles = (await call('GET', '/v1/roles', owner.token)).json();
   async function employee(role: string) {
-    const created = await call('POST', '/v1/employees', owner.token, {
+    const created = await hire(app, db, owner.token, {
       name: role === 'WASHER' ? 'Lavador del historial' : 'Administrador de sucursal', branchId: owner.branchId,
       roleId: roles.find((r: { name: string }) => r.name === role).id,
     });

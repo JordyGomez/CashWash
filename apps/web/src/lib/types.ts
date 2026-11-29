@@ -31,6 +31,10 @@ export type Session = {
   /** Novedades que esta persona aún no vio, de la más reciente a la más antigua. */
   releaseNotes?: ReleaseNote[];
   modules: ModuleState[];
+  /** Funcionalidades activas para la empresa (decididas por LosYordis). */
+  features?: Record<string, boolean>;
+  /** Sucursales de la empresa: con una sola se ocultan las opciones multisucursal. */
+  branchCount?: number;
   observedAt: string;
 };
 export type Branch = { id: string; name: string; address: string };

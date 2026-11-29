@@ -79,6 +79,8 @@ export function useResource<T>(path: string | null, pollMs = 0) {
 }
 export const can = (session: Session, permission: Permission) =>
   session.permissions.includes(permission);
+/** Funcionalidad activa (sin dato, se asume activa: la API decide y bloquea). */
+export const featureEnabled = (session: Session, key: string) => session.features?.[key] !== false;
 export const moduleEnabled = (session: Session, key: string) =>
   session.modules.some((m) => m.key === key && m.effectiveEnabled);
 export const money = (minor: number) =>

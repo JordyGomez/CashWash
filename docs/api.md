@@ -7,7 +7,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | GET /health | Estado de conexión/esquema |
 | GET / | Branding y estado no configurado de integraciones |
 | POST /v1/auth/register | invitationCode, email, password (8–1024), businessName, ownerName → tenantId, userId, branchId |
-| POST /v1/auth/login | email, password, code TOTP (obligatorio para superadmin) → token, expiresIn, mustChangePassword. Errores: 401 INVALID_CREDENTIALS, MFA_REQUIRED, INVALID_MFA, MFA_ENROLLMENT_REQUIRED (incluye `enrollment.secret` y `enrollment.uri` otpauth para una cuenta sin autenticador confirmado); 429 TOO_MANY_ATTEMPTS (5 fallos por cuenta e IP o 20 por IP en 15 minutos); 503 MFA_NOT_CONFIGURED |
+| POST /v1/auth/login | email, password → token, expiresIn, mustChangePassword. Igual para superadmin (desde 0.17). Un campo `code` antiguo se acepta y se ignora. Errores: 401 INVALID_CREDENTIALS; 429 TOO_MANY_ATTEMPTS (5 fallos por cuenta e IP o 20 por IP en 15 minutos) |
 | GET /v1/me | Identidad y alcance autenticados |
 | GET /v1/session/context | Usuario propio, empresa mínima, permisos, licencia y módulos efectivos; no-store |
 | POST /v1/auth/logout | Revoca el token actual |
@@ -112,8 +112,8 @@ El reembolso no modifica el recibo y necesita turno abierto de la misma sucursal
 - `GET /v1/platform/invitations`: superadmin; hasta 100 invitaciones comerciales recientes, sin códigos/hashes.
 - `POST /v1/platform/invitations/:id/revoke`: superadmin, cuerpo vacío JSON; revoca una invitación sin consumir.
 - `GET /v1/platform/tenants?cursor=uuid&limit=25`: superadmin, paginación hasta 50 empresas con licencia. Lecturas bajo contexto explícito por tenant, sin bypass SQL ni acceso operativo delegado.
-- `POST /v1/auth/founder/start`: email, invitationCode privado; entrega challenge y clave TOTP para vincular el autenticador.
-- `POST /v1/auth/founder/complete`: email, invitationCode, challenge, password, code TOTP. Consume la invitación y crea la cuenta y sesión transaccionalmente. En la web, el BFF devuelve solo authenticated y guarda la sesión en cookie HttpOnly.
+- `POST /v1/auth/founder/start`: email, invitationCode privado; entrega un challenge válido 10 minutos.
+- `POST /v1/auth/founder/complete`: email, invitationCode, challenge, password. Consume la invitación y crea la cuenta y sesión transaccionalmente. En la web, el BFF devuelve solo authenticated y guarda la sesión en cookie HttpOnly.
 
 Las invitaciones de fundador se emiten por una herramienta privada del operador; no existe una API pública para emitirlas.
 
@@ -196,3 +196,23 @@ Superadmin, no-store y auditadas:
 - `POST /v1/platform/tenants/:id/license/extensions`: superadmin; `{version, days: 1–365, reason}`. Suma los días al vencimiento vigente o a hoy. 409 STALE_VERSION o LICENSE_CANCELLED.
 - `PATCH /v1/tenant` acepta `timezone` opcional; debe existir en PostgreSQL (`pg_timezone_names`), si no responde 400 INVALID_TIMEZONE.
 - `POST /v1/auth/password`: la nueva contraseña acepta de 8 a 1024 caracteres; en cuentas de superadmin, menos de 15 responde 400 PASSWORD_TOO_SHORT.
+
+## 0.17 — Actualización integral
+
+**Acceso y cuentas**
+- `POST /v1/auth/password-reset/request` `{email}` → siempre 202 con el mismo mensaje, exista o no la cuenta. Envía un enlace `/?restablecer=<token>` válido 30 minutos. No aplica a superadmins ni a identificadores internos de empleados. Requiere el proveedor de correo.
+- `POST /v1/auth/password-reset/complete` `{token, newPassword}` → 200; revoca las sesiones. 400 RESET_LINK_INVALID si el enlace caducó o ya se usó.
+- `POST /v1/employees` responde 403 USER_CREATION_RESTRICTED fuera del modo soporte: las cuentas las crea CashWash.
+
+**Superadmin**
+- `GET /v1/platform/search?q` busca empresas y personas.
+- `GET|POST /v1/platform/tenants/:id/users` lista o crea usuarios. Al crear, devuelve una contraseña temporal de cambio obligatorio. Acepta `email`, `replaceUserId` (desactiva a quien reemplaza) y `requestId` (completa esa solicitud).
+- `PATCH /v1/platform/tenants/:id/users/:userId` cambia `active`, `role` o `branchId` y revoca sus sesiones. 409 LAST_OWNER si se quedaría sin dueño activo. `POST …/:userId/reset` da una contraseña temporal nueva.
+- `GET|PATCH /v1/platform/tenants/:id/features` `{version, changes, reason}` enciende o apaga funcionalidades. 409 FEATURE_DEPENDENCY si una depende de otra apagada; 409 ESSENTIAL_MODULE para Soporte. Cada cambio queda auditado.
+- `GET /v1/platform/support-requests?status&open`, `GET|PATCH /v1/platform/support-requests/:id` atienden la cola de soporte. Los cambios de estado siguen transiciones válidas; rechazar o pedir información exige nota (400 NOTE_REQUIRED).
+
+**Empresa**
+- `POST|GET /v1/support/requests` crea o lista solicitudes (`tenant.write`). 409 DUPLICATE_REQUEST si ya hay una igual abierta; como máximo 20 abiertas. `POST /v1/support/requests/:id/reply` responde a una que pide información (409 NOT_WAITING_INFO en otro estado).
+- `GET /v1/reports/summary?branchId&from&through` (`billing.reports`, hasta 366 días) devuelve órdenes, dinero, ingresos diarios, métodos de pago, servicios, lavadores, horas, clientes frecuentes y sucursales.
+- `POST /v1/orders` sin lavador ni área los asigna solos cuando `auto_assign` está encendida. Elige al lavador libre con menos órdenes hoy (desempate al azar) y un área con capacidad. Si no hay, la orden queda en espera y se asigna al liberarse un recurso.
+- Una funcionalidad apagada responde 403 FEATURE_DISABLED en sus rutas. `GET /v1/session/context` incluye `features` y `branchCount`. Crear una segunda sucursal exige `multi_branch`.

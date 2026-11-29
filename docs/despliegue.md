@@ -119,3 +119,7 @@ Mismo procedimiento que 0.10–0.14: `apps/api/sql/actualizar-produccion-0.15.sq
 ## Actualizar a 0.16 (migración 015)
 
 Mismo procedimiento que las versiones anteriores: `apps/api/sql/actualizar-produccion-0.16.sql` (solo desde el esquema 14), junto con el despliegue de producción del build 0.16. Solo añade tablas, una columna, políticas y ajustes de permisos; no modifica datos. Detalle, variables y recomendaciones externas en [security/SECURITY_DEPLOYMENT.md](security/SECURITY_DEPLOYMENT.md). 
+
+## Actualizar a 0.17 (migración 016)
+
+Mismo procedimiento: `apps/api/sql/actualizar-produccion-0.17.sql` (solo desde el esquema 15), junto con el despliegue de producción del build 0.17. Añade tablas, una columna e índices y sustituye una restricción de `auth_users`. No borra ni modifica datos, salvo `auto_assign=false` para las empresas existentes (conservan la asignación manual). Para que «¿Olvidaste tu contraseña?» envíe correos hacen falta `RESEND_API_KEY` y `EMAIL_FROM`.

@@ -71,8 +71,8 @@ Un car wash cliente de CashWash.
 
 ### `auth_users` — cuentas de acceso
 Tabla global (sin RLS), nunca expuesta directamente por la API.
-- `id`, `email` (único; para empleados es un identificador interno `empleado.xxxx@<empresa>.cashwash.local`), `password_hash` (Argon2id), `tenant_id`, `role_id`, `branch_id` (NULL = todas las sucursales), `display_name`, `platform_admin` (superadmin de LosYordis), `mfa_secret` (TOTP cifrado con AES-256-GCM, solo superadmins), `mfa_last_step`, `must_change_password`, `active`.
-- **Reglas:** un superadmin no pertenece a ninguna empresa y debe tener secreto TOTP; un usuario normal siempre tiene empresa y rol. Una cuenta inactiva no puede entrar. Los propietarios creados por LosYordis nacen inactivos hasta que activan su acceso.
+- `id`, `email` (único; para empleados es un identificador interno `empleado.xxxx@<empresa>.cashwash.local`), `password_hash` (Argon2id), `tenant_id`, `role_id`, `branch_id` (NULL = todas las sucursales), `display_name`, `platform_admin` (superadmin de LosYordis), `mfa_secret`/`mfa_last_step`/`mfa_pending_*` (sin uso desde 0.17; se conservan), `must_change_password`, `active`.
+- **Reglas:** un superadmin no pertenece a ninguna empresa (desde 0.17 no necesita secreto TOTP, restricción `auth_users_account_kind`); un usuario normal siempre tiene empresa y rol. Una cuenta inactiva no puede entrar. Los propietarios creados por LosYordis nacen inactivos hasta que activan su acceso.
 - **Lo modifican:** altas, gestión de equipo, cambio de contraseña, rechazo de registros (desactiva y libera el correo).
 
 ### `auth_sessions` — sesiones
@@ -223,3 +223,13 @@ Detectados y documentados, sin cambio por ahora:
   - dentro de una transacción de empresa solo se ven sus filas y las globales;
   - sin contexto (login, plataforma, trabajos) el acceso no cambia.
 - **Permisos:** el runtime ya no tiene DELETE en las tablas de negocio. Solo borra sesiones, precios de servicio reemplazados y contadores de intentos.
+
+## Actualización integral (0.17, migración 016)
+
+- **`tenant_features`:** funcionalidades encendidas o apagadas por empresa (`kanban`, `auto_assign`, `order_history`, `wash_areas`, `discounts`, `refunds`, `reports`, `multi_branch`, `support_requests`). Las define `packages/shared/src/features.ts`. Una fila ausente significa encendida. RLS estricta por empresa. Las empresas que ya existían reciben `auto_assign=false`, así conservan la asignación manual que usaban.
+- **`support_requests`** y **`support_request_events`:** solicitudes de la empresa a CashWash (usuarios nuevos, recuperar accesos, permisos…) y su historial inmutable. Un índice único sobre la huella de las solicitudes abiertas evita duplicados. RLS `tenant_context_guard`.
+- **`password_resets`:** enlaces de «olvidé mi contraseña». Guarda solo el hash del token; caduca a los 30 minutos y sirve una sola vez.
+- **`wash_orders.assignment_queued_at`:** marca la orden en espera de lavador o área libre para la asignación automática.
+- **`auth_users`:** la restricción `auth_users_check` se sustituye por `auth_users_account_kind`, que ya no exige `mfa_secret` a las cuentas de superadmin. Las columnas `mfa_*` se conservan sin uso.
+- **Permisos:** el runtime puede leer, insertar y actualizar las tablas nuevas; no puede borrar.
+- **Actualizar producción:** `apps/api/sql/actualizar-produccion-0.17.sql`, solo desde el esquema 15.

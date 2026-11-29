@@ -8,7 +8,7 @@
 
 Las tablas empresariales tienen ENABLE y FORCE ROW LEVEL SECURITY. USING controla visibilidad y WITH CHECK nuevas filas. Sin contexto no hay filas. No hay una política de bypass para superadmin. El runtime rechaza roles SQL superusuario o BYPASSRLS.
 
-No se admite tenant_id en cuerpos de operaciones empresariales. La ruta administrativa de licencia acepta el identificador de un negocio únicamente después de autenticar un superadmin con TOTP. No admite lectura general de datos de ese negocio.
+No se admite tenant_id en cuerpos de operaciones empresariales. La ruta administrativa de licencia acepta el identificador de un negocio únicamente después de autenticar un superadmin. No admite lectura general de datos de ese negocio.
 
 Sucursal: empleados ligados a sucursal solo ven su sucursal; el restablecimiento y la creación de empleados comprueban alcance y permisos. FKs compuestas impiden unir roles/sucursales de empresas distintas.
 

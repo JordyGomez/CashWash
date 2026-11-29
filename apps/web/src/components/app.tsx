@@ -13,7 +13,7 @@ import {
 import dynamic from 'next/dynamic';
 import { branding } from '@cashwash/config/branding';
 import type { Permission } from '@cashwash/shared/modules';
-import { api, ApiError, can, moduleEnabled, useResource } from '../lib/client';
+import { api, ApiError, can, featureEnabled, moduleEnabled, useResource } from '../lib/client';
 import type { Branch, Me, Session } from '../lib/types';
 import { Auth, PasswordForm } from './auth';
 import { Icon, Loading, Notice, ScreenLoading } from './ui';
@@ -21,9 +21,8 @@ import { BrandMark } from './brand';
 import { MotionToggle } from './motion';
 import { Board } from './board';
 import { SubscriptionNoticeCard } from './subscription-notice';
-import { SupportBanner, SupportEye } from './support-indicator';
+import { SupportBanner } from './support-indicator';
 import { LicenseLock } from './license-lock';
-import type { Command } from './command-palette';
 
 // Secondary modules are downloaded on demand; the shared shell and primary board stay ready.
 // Persistent boundaries below let a transition keep the current screen while code arrives.
@@ -39,7 +38,8 @@ const Team = dynamic(() => import('./people').then((m) => m.Team));
 const Settings = dynamic(() => import('./settings').then((m) => m.Settings));
 const TermsGate = dynamic(() => import('./terms-dialogs').then((m) => m.TermsGate), { ssr: false });
 const WhatsNew = dynamic(() => import('./terms-dialogs').then((m) => m.WhatsNew), { ssr: false });
-const CommandPalette = dynamic(() => import('./command-palette').then((m) => m.CommandPalette), { ssr: false });
+const Reports = dynamic(() => import('./reports').then((m) => m.Reports));
+const SupportCenter = dynamic(() => import('./support-center').then((m) => m.SupportCenter));
 
 const preloads = {
   board: () => import('./board'),
@@ -51,6 +51,8 @@ const preloads = {
   customers: () => import('./people'),
   team: () => import('./people'),
   settings: () => import('./settings'),
+  reports: () => import('./reports'),
+  support: () => import('./support-center'),
 };
 function preloadView(view: View) {
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
@@ -62,6 +64,8 @@ function preloadView(view: View) {
 }
 
 type View =
+  | 'reports'
+  | 'support'
   | 'cash'
   | 'board'
   | 'history'
@@ -72,19 +76,24 @@ type View =
   | 'team'
   | 'settings'
   | 'password';
+// Menú ordenado por frecuencia de uso en un car wash: operación diaria primero, luego consulta,
+// análisis, administración y configuración. Las posiciones no cambian mientras se trabaja.
 const navigation: {
   key: View;
   text: string;
   icon: string;
   permission: Permission;
   module?: string;
+  feature?: string;
 }[] = [
-  { key: 'board', text: 'Operación', icon: 'board', permission: 'orders.read' },
-  { key: 'history', text: 'Historial', icon: 'clock', permission: 'orders.read' },
+  { key: 'board', text: 'Operación', icon: 'board', permission: 'orders.read', feature: 'kanban' },
   { key: 'reception', text: 'Recepción', icon: 'plus', permission: 'orders.create' },
+  { key: 'cash', text: 'Caja y cobros', icon: 'cash', permission: 'billing.read' },
+  { key: 'history', text: 'Historial', icon: 'clock', permission: 'orders.read', feature: 'order_history' },
   { key: 'customers', text: 'Clientes y vehículos', icon: 'car', permission: 'customers.read' },
+  { key: 'reports', text: 'Reportes', icon: 'chart', permission: 'billing.reports', feature: 'reports' },
   { key: 'services', text: 'Servicios', icon: 'services', permission: 'catalog.read' },
-  { key: 'areas', text: 'Áreas de lavado', icon: 'pin', permission: 'workflow.write' },
+  { key: 'areas', text: 'Áreas de lavado', icon: 'pin', permission: 'workflow.write', feature: 'wash_areas' },
   {
     key: 'team',
     text: 'Equipo',
@@ -92,7 +101,7 @@ const navigation: {
     permission: 'employees.read',
     module: 'employees',
   },
-  { key: 'cash', text: 'Caja y cobros', icon: 'cash', permission: 'billing.read' },
+  { key: 'support', text: 'Soporte', icon: 'help', permission: 'tenant.write' },
   { key: 'settings', text: 'Configuración', icon: 'settings', permission: 'tenant.write' },
 ];
 export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean } = {}) {
@@ -112,8 +121,7 @@ export function CashWashApp({ platformOnly = false }: { platformOnly?: boolean }
 function CashWashSession({ platformOnly }: { platformOnly: boolean }) {
   const [me, setMe] = useState<Me | null>(),
     [error, setError] = useState(''),
-    [message, setMessage] = useState(''),
-    [dark, setDark] = useState(false);
+    [message, setMessage] = useState('');
   const loadMe = useCallback(async () => {
     setError('');
     try {
@@ -131,29 +139,11 @@ function CashWashSession({ platformOnly }: { platformOnly: boolean }) {
     window.addEventListener('cashwash:unauthenticated', unauthenticated);
     window.addEventListener('cashwash:password-required', passwordRequired);
     void loadMe();
-    try {
-      setDark(localStorage.getItem('cashwash_theme') === 'dark');
-    } catch {
-      /* preferencia opcional */
-    }
     return () => {
       window.removeEventListener('cashwash:unauthenticated', unauthenticated);
       window.removeEventListener('cashwash:password-required', passwordRequired);
     };
   }, [loadMe]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  }, [dark]);
-  function toggleTheme() {
-    setDark((current) => {
-      try {
-        localStorage.setItem('cashwash_theme', current ? 'light' : 'dark');
-      } catch {
-        /* preferencia opcional */
-      }
-      return !current;
-    });
-  }
   async function logout() {
     setMessage('');
     try {
@@ -227,16 +217,12 @@ function CashWashSession({ platformOnly }: { platformOnly: boolean }) {
         logout={logout}
         message={message}
         onPasswordChanged={passwordChanged}
-        dark={dark}
-        toggleTheme={toggleTheme}
       />
     );
   return (
     <Workspace
       me={me}
       logout={logout}
-      dark={dark}
-      toggleTheme={toggleTheme}
       onPasswordChanged={passwordChanged}
       message={message}
     />
@@ -247,15 +233,11 @@ function AdministrativeWorkspace({
   logout,
   message,
   onPasswordChanged,
-  dark,
-  toggleTheme,
 }: {
   me: Me;
   logout: () => Promise<void>;
   message: string;
   onPasswordChanged: () => void;
-  dark: boolean;
-  toggleTheme: () => void;
 }) {
   return (
     <main className="standalone">
@@ -266,14 +248,6 @@ function AdministrativeWorkspace({
         </div>
         <div className="standalone-actions">
           <MotionToggle />
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={dark ? 'Usar tema claro' : 'Usar tema oscuro'}
-            onClick={toggleTheme}
-          >
-            <Icon name={dark ? 'sun' : 'moon'} size={18} />
-          </button>
           <button className="button secondary" onClick={logout}>
             <Icon name="logout" />
             Cerrar sesión
@@ -292,15 +266,11 @@ function AdministrativeWorkspace({
 function Workspace({
   me,
   logout,
-  dark,
-  toggleTheme,
   onPasswordChanged,
   message,
 }: {
   me: Me;
   logout: () => Promise<void>;
-  dark: boolean;
-  toggleTheme: () => void;
   onPasswordChanged: () => void;
   message: string;
 }) {
@@ -310,20 +280,8 @@ function Workspace({
   const [view, setView] = useState<View>('board'),
     [branchId, setBranchId] = useState(''),
     [mobileNav, setMobileNav] = useState(false),
-    [palette, setPalette] = useState(false),
     [browseLocked, setBrowseLocked] = useState(false),
     [selectedOrder, setSelectedOrder] = useState<string | null>(null);
-  // Búsqueda rápida: Ctrl/Cmd + K desde cualquier pantalla.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPalette((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   useEffect(() => {
     if (!navigating) visitedViews.current.add(view);
   }, [view, navigating]);
@@ -359,7 +317,8 @@ function Workspace({
         ? navigation.filter(
             (item) =>
               can(session, item.permission) &&
-              (!item.module || moduleEnabled(session, item.module)),
+              (!item.module || moduleEnabled(session, item.module)) &&
+              (!item.feature || featureEnabled(session, item.feature)),
           )
         : [],
     [session],
@@ -378,16 +337,6 @@ function Workspace({
   }
   const canSeeSubscription = nav.some((n) => n.key === 'settings');
   const supportSelf = session?.support?.mode === 'self';
-  const commands: Command[] = [
-    ...nav.map((item) => ({ id: 'go-' + item.key, label: item.text, hint: 'Ir a la sección', icon: item.icon, run: () => go(item.key) })),
-    ...(nav.some((n) => n.key === 'reception') && !session?.license.readOnly
-      ? [{ id: 'new-order', label: 'Recibir un vehículo', hint: 'Nueva recepción', icon: 'plus', keywords: 'orden lavado placa', run: () => go('reception') }]
-      : []),
-    ...(nav.some((n) => n.key === 'cash') ? [{ id: 'cash', label: 'Cobrar una orden', hint: 'Caja y cobros', icon: 'cash', keywords: 'pago recibo factura cobro', run: () => go('cash') }] : []),
-    ...(canSeeSubscription ? [{ id: 'sub', label: 'Ver mi licencia y próximo pago', hint: 'Configuración', icon: 'clock', keywords: 'suscripcion pago plan', run: openSubscription }] : []),
-    { id: 'theme', label: dark ? 'Usar tema claro' : 'Usar tema oscuro', icon: dark ? 'sun' : 'moon', keywords: 'tema oscuro claro', run: toggleTheme },
-    { id: 'password', label: 'Cambiar mi contraseña', icon: 'lock', keywords: 'acceso clave', run: () => go('password') },
-  ];
   function openSubscription() {
     if (!canSeeSubscription) return;
     go('settings');
@@ -496,6 +445,9 @@ function Workspace({
             >
               <Icon name="menu" />
             </button>
+            {/* Con una sola sucursal no hay nada que elegir: se usa automáticamente. */}
+            {(branches.data?.length ?? 0) > 1 && (
+              <>
             <Icon name="pin" size={17} />
             <select
               aria-label="Sucursal de trabajo"
@@ -518,6 +470,8 @@ function Workspace({
                   <option value="">Sin sucursal disponible</option>
                 ))}
             </select>
+              </>
+            )}
           </div>
           <div className="topbar-right">
             <time>
@@ -527,21 +481,7 @@ function Workspace({
                 timeZone: session.tenant.timezone,
               })}
             </time>
-            <button type="button" className="palette-trigger" onClick={() => setPalette(true)} aria-label="Búsqueda rápida (Ctrl + K)">
-              <Icon name="search" size={15} />
-              <span>Buscar o ir a…</span>
-              <kbd>Ctrl K</kbd>
-            </button>
-            {session.support?.mode === 'observed' && <SupportEye support={session.support} />}
             <MotionToggle />
-            <button
-              className="icon-button"
-              aria-label={dark ? 'Usar tema claro' : 'Usar tema oscuro'}
-              title={dark ? 'Usar tema claro' : 'Usar tema oscuro'}
-              onClick={toggleTheme}
-            >
-              <Icon name={dark ? 'sun' : 'moon'} size={18} />
-            </button>
             <button className="profile-button" onClick={() => go('password')} title="Mi acceso">
               <span className="avatar">
                 {me.name
@@ -635,12 +575,13 @@ function Workspace({
                   }}
                 />
               )}
+              {view === 'reports' && <Reports key={branchId} session={session} branchId={branchId} branches={branches.data ?? []} />}
+              {view === 'support' && <SupportCenter session={session} branches={branches.data ?? []} />}
               {view === 'password' && <PasswordForm onChanged={onPasswordChanged} />}
             </Suspense>
           </div>
           )}
         </main>
-        {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
         {session.termsPending && !supportSelf && (
           <TermsGate version={session.termsPending.version} onAccepted={context.refresh} onLogout={() => void logout()} />
         )}

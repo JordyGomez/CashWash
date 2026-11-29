@@ -1,10 +1,10 @@
-import { testInvitation } from '../scripts/test-access-fixtures.js';
+import { testInvitation, hire } from '../scripts/test-access-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
-import { encryptSecret, hashPassword, newTotpSecret, totp } from '../apps/api/src/security.js';
+import { hashPassword } from '../apps/api/src/security.js';
 
 test('plataforma: persistencia, autorización y aislamiento multiempresa', async (t) => {
   const db = await connectDatabase({ url: process.env.TEST_DATABASE_URL });
@@ -42,7 +42,9 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     assert.equal(rows[0].tenant_id, a.tenantId);
     assert.equal((await request('GET', '/v1/branches/' + b.branchId, a.token)).statusCode, 404);
     const role = (await request('GET', '/v1/roles', b.token)).json().find((r: { name: string }) => r.name === 'WASHER');
-    assert.equal((await request('POST', '/v1/employees', a.token, { name: 'Empleado', roleId: role.id, branchId: a.branchId })).statusCode, 404);
+    // El dueño ya no crea cuentas; y ni el superadmin puede usar en A un rol de la empresa B.
+    assert.equal((await request('POST', '/v1/employees', a.token, { name: 'Empleado', roleId: role.id, branchId: a.branchId })).json().error, 'USER_CREATION_RESTRICTED');
+    assert.equal((await hire(app, db, a.token, { name: 'Empleado', roleId: role.id, branchId: a.branchId })).statusCode, 400);
   });
   await t.test('RLS real deniega lecturas sin contexto, UPDATE e INSERT cruzados', async () => {
     const rows = await db.tx((sql) => sql.query('SELECT * FROM branches'));
@@ -65,7 +67,7 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
   let employeeToken: string;
   await t.test('empleado recibe secreto una vez y debe cambiarlo antes de operar', async () => {
     const role = (await request('GET', '/v1/roles', a.token)).json().find((r: { name: string }) => r.name === 'WASHER');
-    const result = await request('POST', '/v1/employees', a.token, { name: 'Lavador', branchId: a.branchId, roleId: role.id });
+    const result = await hire(app, db, a.token, { name: 'Lavador', branchId: a.branchId, roleId: role.id });
     assert.equal(result.statusCode, 201, result.body);
     assert.equal(result.headers['cache-control'], 'no-store');
     employee = result.json();
@@ -122,7 +124,7 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     assert.equal((await request('PATCH', '/v1/tenant', employeeToken, {})).statusCode, 403);
     assert.equal((await request('PATCH', '/v1/platform/tenants/' + a.tenantId + '/license', a.token, {})).statusCode, 403);
     const owner = (await request('GET', '/v1/roles', a.token)).json().find((r: { name: string }) => r.name === 'OWNER');
-    assert.equal((await request('POST', '/v1/employees', a.token, { name: 'Intrusión', branchId: a.branchId, roleId: owner.id })).json().error, 'ROLE_ESCALATION');
+    assert.equal((await request('POST', '/v1/employees', a.token, { name: 'Intrusión', branchId: a.branchId, roleId: owner.id })).json().error, 'USER_CREATION_RESTRICTED');
   });
   await t.test('reset autorizado revoca sesiones, prohíbe acceso cruzado y reset del dueño', async () => {
     assert.equal((await request('POST', '/v1/employees/' + employee.id + '/reset-password', b.token, {})).statusCode, 404);
@@ -164,12 +166,11 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     await db.tx((sql) => sql.query("UPDATE licenses SET status='SUSPENDED'"), a.tenantId);
     assert.equal((await request('PATCH', '/v1/modules/employees', a.token, { enabled: false })).json().error, 'LICENSE_READ_ONLY');
   });
-  await t.test('superadmin entra con contraseña y segundo factor, y la reactivación queda auditada', async () => {
-    const adminId = randomUUID(), secret = newTotpSecret(), adminEmail = 'admin' + suffix + '@example.test';
+  await t.test('superadmin entra con su contraseña y la reactivación queda auditada', async () => {
+    const adminId = randomUUID(), adminEmail = 'admin' + suffix + '@example.test';
     const encoded = await hashPassword(password);
-    await db.tx((sql) => sql.query('INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin,mfa_secret,mfa_last_step) VALUES ($1,$2,$3,$4,true,$5,0)', [adminId, adminEmail, encoded, 'Admin de prueba', encryptSecret(secret, mfaKey)]));
-    assert.equal((await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password })).json().error, 'MFA_REQUIRED');
-    const login = await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password, code: totp(secret) });
+    await db.tx((sql) => sql.query('INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin) VALUES ($1,$2,$3,$4,true)', [adminId, adminEmail, encoded, 'Admin de prueba']));
+    const login = await request('POST', '/v1/auth/login', undefined, { email: adminEmail, password });
     assert.equal(login.statusCode, 200, login.body);
     const adminToken = login.json().token;
     assert.equal((await request('GET', '/v1/tenant', adminToken)).statusCode, 403, 'No hay bypass de tenant para soporte');

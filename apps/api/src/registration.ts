@@ -1,3 +1,4 @@
+import { applyStarterTemplate } from './starter-template.js';
 import { assertStrongPassword } from './guard.js';
 import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -60,6 +61,8 @@ async function provisionTenant(sql: Sql, p: Provision) {
   for (const key of Object.keys(moduleDefinitions))
     await sql.query('INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES ($1,$2,$3)',
       [p.tenantId, key, key === 'operations' || key === 'employees']);
+  // Empresa lista para usar: servicios con precios sugeridos y áreas de lavado.
+  await applyStarterTemplate(sql, p.tenantId, branchId);
   return { branchId };
 }
 async function issueOwnerAccess(sql: Sql, input: { tenantId: string; userId: string; email: string; issuedBy: string }) {

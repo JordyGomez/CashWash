@@ -76,8 +76,7 @@ En la columna «Estado», «VERIFICADO» abrevia «IMPLEMENTADO Y VERIFICADO».
 | Detección de anomalías | IMPLEMENTADO, PENDIENTE DE VERIFICACIÓN | Eventos en `security_events` visibles en `/superadmin`; sin alertas automáticas (no hay canal configurado) |
 | Contraseñas comunes o comprometidas | VERIFICADO (comunes) / PENDIENTE (comprometidas) | Lista local; la consulta a bases de filtraciones (HIBP) enviaría datos a un tercero y no se activó sin autorización |
 | Compatibilidad con gestores, sin truncado | VERIFICADO | Hasta 1024 caracteres, sin reglas de composición; prueba de no truncado existente |
-| MFA obligatorio para superadmin | VERIFICADO | Reactivado por Yordi Lewis en 0.15 (PR #4): TOTP obligatorio, protección contra reutilizar un código, alta guiada (`superadmin-security.test.ts`) |
-| MFA para roles sensibles y recuperación de MFA | PENDIENTE | Dueños de empresa sin MFA. Sin códigos de recuperación: si un fundador pierde su autenticador, el otro fundador o el aprovisionamiento lo restablecen |
+| Acceso de superadmin | DECISIÓN DE LOS DUEÑOS | Desde 0.17 con correo y contraseña de 15+ caracteres, límite de intentos compartido y registro en `security_events` (`superadmin-security.test.ts`) |
 | Configuración que no puede bajar los mínimos | VERIFICADO | Mínimos en código compartido (8 / 15 superadmin), no configurables |
 | Contraseñas nunca en claro ni en registros | VERIFICADO | Logger con redacción; eventos sin contraseñas (prueba) |
 
