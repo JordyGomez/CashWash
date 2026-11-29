@@ -354,6 +354,28 @@ export function Team({ session, branchId }: { session: Session; branchId: string
       setBusy(false);
     }
   }
+  // 0.17: los accesos los restablece CashWash. La empresa lo pide a soporte con un clic.
+  async function requestReset(person: Employee) {
+    if (!window.confirm('¿Pedir a CashWash que restablezca el acceso de ' + person.display_name + '?')) return;
+    setBusy(true);
+    setError('');
+    setRequested('');
+    try {
+      await api('/support/requests', {
+        method: 'POST',
+        body: {
+          kind: 'ACCESS_RECOVERY',
+          description: 'Restablecer el acceso de ' + person.display_name + '.',
+          details: { personName: person.display_name, userId: person.id },
+        },
+      });
+      setRequested('Solicitud enviada. CashWash restablecerá el acceso de ' + person.display_name + ' y te dará la contraseña temporal en Soporte.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function reset(person: Employee) {
     if (
       !window.confirm(
@@ -446,9 +468,9 @@ export function Team({ session, branchId }: { session: Session; branchId: string
                           <button
                             className="text-button"
                             disabled={busy}
-                            onClick={() => reset(person)}
+                            onClick={() => (supportSelf ? reset(person) : requestReset(person))}
                           >
-                            Restablecer acceso
+                            {supportSelf ? 'Restablecer acceso' : 'Pedir a soporte que restablezca'}
                           </button>
                         )}
                     </td>

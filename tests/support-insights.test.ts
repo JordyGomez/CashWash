@@ -67,7 +67,8 @@ test('modo soporte: entra y opera, el cliente no ve la presencia y todo queda re
   const team = (await call('GET', '/v1/employees', undefined, owner)).json();
   assert.ok(!team.some((u: any) => u.display_name.startsWith('Soporte')));
   const supportUserId = me.id as string;
-  assert.equal((await call('POST', '/v1/employees/' + supportUserId + '/reset-password', {}, owner)).statusCode, 404);
+  assert.equal((await call('POST', '/v1/employees/' + supportUserId + '/reset-password', {}, owner)).json().error, 'USER_RESET_RESTRICTED');
+  assert.equal((await call('POST', '/v1/employees/' + hired.json().id + '/reset-password', {}, owner)).json().error, 'USER_RESET_RESTRICTED', 'el dueño tampoco restablece a su equipo');
   assert.ok(!(await call('GET', '/v1/operators?branchId=' + branchId, undefined, owner)).json().some((u: any) => u.id === supportUserId));
 
   // Cada acción queda firmada por soporte y el historial es visible para el dueño.

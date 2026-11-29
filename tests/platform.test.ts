@@ -126,13 +126,14 @@ test('plataforma: persistencia, autorización y aislamiento multiempresa', async
     const owner = (await request('GET', '/v1/roles', a.token)).json().find((r: { name: string }) => r.name === 'OWNER');
     assert.equal((await request('POST', '/v1/employees', a.token, { name: 'Intrusión', branchId: a.branchId, roleId: owner.id })).json().error, 'USER_CREATION_RESTRICTED');
   });
-  await t.test('reset autorizado revoca sesiones, prohíbe acceso cruzado y reset del dueño', async () => {
-    assert.equal((await request('POST', '/v1/employees/' + employee.id + '/reset-password', b.token, {})).statusCode, 404);
-    assert.equal((await request('POST', '/v1/employees/' + a.userId + '/reset-password', a.token, {})).statusCode, 403);
-    const result = await request('POST', '/v1/employees/' + employee.id + '/reset-password', a.token, {});
-    assert.equal(result.statusCode, 200);
-    assert.notEqual(result.json().initialPassword, employee.initialPassword);
-    assert.equal((await request('GET', '/v1/me', employeeToken)).statusCode, 401);
+  await t.test('el dueño no restablece accesos: lo hace CashWash, y nunca entre empresas', async () => {
+    for (const [target, token] of [[employee.id, b.token], [a.userId, a.token], [employee.id, a.token]] as const) {
+      const denied = await request('POST', '/v1/employees/' + target + '/reset-password', token, {});
+      assert.equal(denied.statusCode, 403);
+      assert.equal(denied.json().error, 'USER_RESET_RESTRICTED');
+    }
+    // El acceso del empleado sigue igual: nadie lo cambió.
+    assert.equal((await request('GET', '/v1/me', employeeToken)).statusCode, 200);
   });
   await t.test('módulos diferencian desactivado/no contratado/no implementado; datos se conservan', async () => {
     const off = await request('PATCH', '/v1/modules/employees', a.token, { enabled: false });

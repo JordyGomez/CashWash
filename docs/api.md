@@ -21,7 +21,7 @@ JSON; errores con error y message. Validación estricta rechaza campos desconoci
 | POST /v1/roles | name, permissions; no escalar privilegios |
 | GET /v1/employees | Personal autorizado, sin hashes ni contraseñas |
 | POST /v1/employees | name, branchId, roleId → login interno y initialPassword una sola vez |
-| POST /v1/employees/:id/reset-password | Nueva contraseña inicial; revoca sesiones |
+| POST /v1/employees/:id/reset-password | Solo en modo soporte de CashWash (desde 0.17; el dueño recibe 403 USER_RESET_RESTRICTED y lo pide desde Soporte). Nueva contraseña inicial; revoca sesiones |
 | GET /v1/modules | Catálogo, disponibilidad, contratación, preferencia y activación efectiva |
 | PATCH /v1/modules/:key | enabled; comprueba integridad y dependencias |
 | GET /v1/audit?limit=50 | Últimos eventos autorizados, máximo 100 |
@@ -202,7 +202,7 @@ Superadmin, no-store y auditadas:
 **Acceso y cuentas**
 - `POST /v1/auth/password-reset/request` `{email}` → siempre 202 con el mismo mensaje, exista o no la cuenta. Envía un enlace `/?restablecer=<token>` válido 30 minutos. No aplica a superadmins ni a identificadores internos de empleados. Requiere el proveedor de correo.
 - `POST /v1/auth/password-reset/complete` `{token, newPassword}` → 200; revoca las sesiones. 400 RESET_LINK_INVALID si el enlace caducó o ya se usó.
-- `POST /v1/employees` responde 403 USER_CREATION_RESTRICTED fuera del modo soporte: las cuentas las crea CashWash.
+- `POST /v1/employees` responde 403 USER_CREATION_RESTRICTED y `POST /v1/employees/:id/reset-password` 403 USER_RESET_RESTRICTED fuera del modo soporte: las cuentas las crea y restablece CashWash. En Equipo, el dueño ve «Pedir a soporte que restablezca», que abre una solicitud ACCESS_RECOVERY.
 
 **Superadmin**
 - `GET /v1/platform/search?q` busca empresas y personas.

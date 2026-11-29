@@ -55,6 +55,7 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 - **Rama:** `claude/clever-cannon-mvy4bf`, desde `main` `6e2a095`. Migración **016**, versión **0.17.0**.
 - **Acceso de superadmin:** por orden de Yordi Gómez, sin segundo factor en el login ni en la activación de fundadores. Se reemplaza lo que pidió Yordi Lewis en 0.15. Sus pruebas de límite de intentos se conservan (`tests/superadmin-security.test.ts`) y solo se quitaron los pasos de código. Regla permanente en `CLAUDE.md`.
 - Detalle de rutas en `docs/api.md` (0.17) y de tablas en `docs/base-de-datos.md` (migración 016).
+- **Restablecer accesos** (pedido de Yordi Gómez): solo los superadmins (modo soporte o panel de plataforma). El dueño recibe 403 USER_RESET_RESTRICTED y en Equipo ve «Pedir a soporte que restablezca», que abre una solicitud ACCESS_RECOVERY.
 - **Publicada en producción** el 2026-11-29 a las 19:50 UTC con autorización de Yordi Gómez: despliegue `dpl_AymqZXMLMFKcsyHUVHsPrsmg28mA` (commit `ef4908f`), respaldo previo del esquema 15 y `actualizar-produccion-0.17.sql`. Salud: 0.17.0 y esquema 16. Se conservan las mismas filas (2 empresas, 7 cuentas, 2 licencias).
 
 ### 2026-11-29 — Claude de Yordi Lewis — segundo factor y límite de intentos (0.15, migración 014)

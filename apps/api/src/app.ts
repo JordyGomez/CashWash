@@ -343,6 +343,10 @@ export async function buildApp(db: Database, options: AppOptions = {}) {
   });
   app.post('/v1/employees/:id/reset-password', async (request, reply) => {
     const result = await tenantAction(request, 'employees.write', true, async (sql, c) => {
+      // 0.17: restablecer accesos es tarea de los superadmins (modo soporte o panel de plataforma).
+      // La empresa lo pide desde Soporte; el bloqueo vale también para llamadas directas a la API.
+      if (!isSupportAccount(c.user))
+        throw new HttpError(403, 'USER_RESET_RESTRICTED', 'Los accesos los restablece el equipo de CashWash. Pídelo desde Soporte.');
       await requireEmployees(sql, c);
       const userId = id.parse((request.params as { id: string }).id);
       const employee = requireValue((await sql.query<{ role_id: string }>('SELECT role_id FROM auth_users WHERE id=$1 AND tenant_id=$2 AND support_admin_id IS NULL AND ($3::uuid IS NULL OR branch_id=$3) FOR UPDATE', [userId, c.user.tenant_id, c.user.branch_id]))[0]);

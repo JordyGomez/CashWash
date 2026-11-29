@@ -74,6 +74,12 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   expect(workerInitialPassword.length).toBeGreaterThanOrEqual(24);
   await page.getByRole('button', { name: 'Soporte', exact: true }).click();
   await expect(page.getByText('Completada', { exact: true }).first()).toBeVisible();
+  // El dueño no restablece accesos: lo pide a CashWash con un clic.
+  await page.getByRole('button', { name: 'Equipo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Restablecer acceso', exact: true })).toHaveCount(0);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Pedir a soporte que restablezca', exact: true }).click();
+  await expect(page.getByText(/CashWash restablecerá el acceso/)).toBeVisible();
   await page.getByRole('button', { name: 'Recepción', exact: true }).click();
   await page.getByLabel('Placa', { exact: true }).fill('A123456');
   await page.getByLabel('Marca (opcional)', { exact: true }).fill('Toyota');
