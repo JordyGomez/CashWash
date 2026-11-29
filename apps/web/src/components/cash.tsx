@@ -236,7 +236,6 @@ export function Cash({ session, branchId }: { session: Session; branchId: string
           ['orders', 'Cobrar órdenes'],
           ['receipts', 'Recibos'],
           ['sessions', 'Historial de turnos'],
-          ...(can(session, 'billing.reports') ? [['reports', 'Reportes']] : []),
         ].map(([key, label]) => (
           <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key!)}>
             {label}
@@ -265,7 +264,6 @@ export function Cash({ session, branchId }: { session: Session; branchId: string
           onSelect={(id) => setModal({ type: 'session', id })}
         />
       )}
-      {tab === 'reports' && <Reports branchId={branchId} />}
       {modal?.type === 'register' && (
         <Dialog title="Crear caja" onClose={() => setModal(null)}>
           <CommandForm
@@ -1224,7 +1222,8 @@ function SessionDetail({ id }: { id: string }) {
     </>
   );
 }
-function Reports({ branchId }: { branchId: string }) {
+/** Movimientos de caja por persona y medio de pago (desde 0.17 vive en Reportes). */
+export function CashMovementsReport({ branchId }: { branchId: string }) {
   const today = new Date().toLocaleDateString('en-CA');
   const [from, setFrom] = useState(today),
     [until, setUntil] = useState(today),

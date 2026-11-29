@@ -146,3 +146,26 @@ ${copy.lines.map((line) => `<p style="margin:0 0 12px;line-height:1.6">${escape(
 </table></td></tr></table></body></html>`;
   return { subject: copy.subject, html, text };
 }
+
+/** Correo de «Olvidé mi contraseña»: enlace de un solo uso a CashWash, sin contraseñas. */
+export function passwordResetEmail(input: { name: string; link: string; minutes: number }) {
+  const brand = branding.primaryColor;
+  const subject = 'Restablece tu contraseña de CashWash';
+  const lines = [
+    'Hola, ' + input.name + '.',
+    'Recibimos una solicitud para restablecer tu contraseña de CashWash. El enlace sirve una sola vez durante ' + input.minutes + ' minutos.',
+    'Si no fuiste tú, ignora este correo: tu contraseña actual sigue funcionando.',
+  ];
+  const text = [...lines, '', 'Restablecer contraseña: ' + input.link, '', '— ' + branding.developer].join('\n');
+  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f3f8fa;font-family:Segoe UI,Arial,sans-serif;color:#10242c">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td style="background:${brand};padding:20px 28px;color:#ffffff;font-weight:700;font-size:18px">${escape(branding.productName)}</td></tr>
+<tr><td style="padding:28px">
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">Restablece tu contraseña</h1>
+${lines.map((line) => `<p style="margin:0 0 12px;line-height:1.6">${escape(line)}</p>`).join('\n')}
+<a href="${escape(input.link)}" style="display:inline-block;margin-top:8px;background:${brand};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Restablecer contraseña</a>
+<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#4b6670">Nunca te pediremos tu contraseña por correo.</p>
+</td></tr></table></td></tr></table></body></html>`;
+  return { subject, html, text };
+}

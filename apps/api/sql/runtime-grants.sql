@@ -67,3 +67,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON auth_throttle TO cashwash_runtime;
 REVOKE TRUNCATE ON auth_throttle FROM cashwash_runtime;
 GRANT SELECT, INSERT ON security_events TO cashwash_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON security_events FROM cashwash_runtime;
+
+-- 0.17 (migración 016): funcionalidades por empresa, solicitudes a soporte y recuperación.
+GRANT SELECT, INSERT, UPDATE ON tenant_features, support_requests, password_resets TO cashwash_runtime;
+REVOKE DELETE, TRUNCATE ON tenant_features, support_requests, password_resets FROM cashwash_runtime;
+GRANT SELECT, INSERT ON support_request_events TO cashwash_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON support_request_events FROM cashwash_runtime;

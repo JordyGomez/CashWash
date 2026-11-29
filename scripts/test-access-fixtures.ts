@@ -52,3 +52,41 @@ export async function testInvitation(
   );
   return { id, invitationCode: token, issuer, terms };
 }
+
+/**
+ * Alta de personal como en producción desde 0.17: la crea un superadmin con
+ * POST /v1/platform/tenants/:id/users (los dueños ya no crean cuentas). Devuelve una respuesta
+ * con la forma anterior (initialPassword) para que las pruebas de otros módulos sigan igual.
+ */
+const adminTokens = new WeakMap<Database, Promise<string>>();
+export async function hire(
+  app: { inject: (options: Record<string, unknown>) => Promise<{ statusCode: number; body: string; headers: Record<string, unknown>; json: () => any }> },
+  db: Database,
+  ownerToken: string,
+  body: { name: string; branchId: string | null; roleId: string },
+) {
+  let token = adminTokens.get(db);
+  if (!token) {
+    token = (async () => {
+      const value = newToken(), adminId = await fixtureAdmin(db);
+      await db.tx((sql) => sql.query("INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '8 hours')", [tokenHash(value), adminId]));
+      return value;
+    })();
+    adminTokens.set(db, token);
+  }
+  const me = await app.inject({ method: 'GET', url: '/v1/me', headers: { authorization: 'Bearer ' + ownerToken }, remoteAddress: '10.250.0.1' });
+  const response = await app.inject({
+    method: 'POST', url: '/v1/platform/tenants/' + me.json().tenantId + '/users', remoteAddress: '10.250.0.2',
+    headers: { authorization: 'Bearer ' + await token },
+    payload: { ...body, reason: 'Alta solicitada por la empresa a soporte (prueba)' },
+  });
+  return {
+    statusCode: response.statusCode, body: response.body, headers: response.headers,
+    json: () => { const data = response.json(); return data.temporaryPassword ? { ...data, initialPassword: data.temporaryPassword } : data; },
+  };
+}
+
+/** Empresa en modo de asignación manual (como las que ya existían antes de 0.17). */
+export async function manualAssignment(db: Database, tenantId: string) {
+  await db.tx((sql) => sql.query("INSERT INTO tenant_features(tenant_id,feature_key,enabled) VALUES ($1,'auto_assign',false) ON CONFLICT (tenant_id,feature_key) DO UPDATE SET enabled=false", [tenantId]), tenantId);
+}

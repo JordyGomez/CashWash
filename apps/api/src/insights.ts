@@ -1,3 +1,4 @@
+import { requireFeature } from './features.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Context, TenantAction } from './context.js';
@@ -18,6 +19,7 @@ async function scopedBranch(sql: Sql, c: Context, branchId?: string) {
 export function registerInsights(app: FastifyInstance, tenantAction: TenantAction) {
   app.get('/v1/dashboard/today', async (request, reply) => {
     const result = await tenantAction(request, 'orders.read', false, async (sql, c) => {
+      await requireFeature(sql, 'reports');
       const q = z.object({ branchId: z.uuid().optional() }).strict().parse(request.query);
       const branchId = await scopedBranch(sql, c, q.branchId);
       // Los lavadores solo ven sus propias órdenes, como en el tablero.
@@ -77,6 +79,82 @@ export function registerInsights(app: FastifyInstance, tenantAction: TenantActio
         { key: 'first_payment', view: 'cash', done: (await one('SELECT count(*)::int AS n FROM payment_receipts')) > 0, title: 'Cobra tu primera orden', text: 'Efectivo, transferencia o tarjeta, con recibo interno.' },
       ];
       return { steps, completed: steps.filter((s) => s.done).length, total: steps.length };
+    });
+    return reply.header('Cache-Control', 'no-store').send(result);
+  });
+}
+
+/**
+ * Reportes del negocio (0.17): todo calculado de datos reales en la zona horaria de la empresa.
+ * Ingresos = cobros registrados menos reembolsos; servicios desde las líneas de órdenes no
+ * canceladas; desempeño por lavador desde órdenes entregadas. Requiere billing.reports.
+ */
+export function registerReports(app: FastifyInstance, tenantAction: TenantAction) {
+  app.get('/v1/reports/summary', async (request, reply) => {
+    const result = await tenantAction(request, 'billing.reports', false, async (sql, c) => {
+      await requireFeature(sql, 'reports');
+      const q = z.object({
+        branchId: z.uuid().optional(),
+        from: z.iso.date(), through: z.iso.date(),
+      }).strict().refine((v) => v.from <= v.through, 'La fecha final debe ser igual o posterior a la inicial')
+        .refine((v) => (Date.parse(v.through) - Date.parse(v.from)) / 86400000 <= 366, 'El período máximo es de un año').parse(request.query);
+      const branchId = await scopedBranch(sql, c, q.branchId);
+      // Límites del período en la hora local del negocio.
+      const range = `($2::date::timestamp AT TIME ZONE (SELECT timezone FROM tenants)) AND x < (($3::date+1)::timestamp AT TIME ZONE (SELECT timezone FROM tenants))`;
+      const within = (column: string) => column + ' >= ' + range.replace(/\bx\b/, column);
+      const args = [branchId, q.from, q.through];
+      const branchFilter = (alias: string) => `($1::uuid IS NULL OR ${alias}.branch_id=$1)`;
+      const one = async <T>(text: string) => (await sql.query<T & Record<string, unknown>>(text, args))[0]!;
+      const orders = await one<{ created: number; delivered: number; cancelled: number; active: number }>(
+        `SELECT count(*)::int AS created,
+           count(*) FILTER (WHERE o.state='DELIVERED')::int AS delivered,
+           count(*) FILTER (WHERE o.state='CANCELLED')::int AS cancelled,
+           count(*) FILTER (WHERE o.state NOT IN ('DELIVERED','CANCELLED'))::int AS active
+         FROM wash_orders o WHERE ${branchFilter('o')} AND ${within('o.created_at')}`);
+      const money = await one<{ collected: string; refunded: string; discounts: string; payments: number }>(
+        `SELECT coalesce((SELECT sum(p.amount_minor) FROM payment_receipts p WHERE ${branchFilter('p')} AND ${within('p.recorded_at')}),0)::text AS collected,
+           coalesce((SELECT sum(p.amount_minor) FROM payment_refunds r JOIN payment_receipts p ON p.id=r.payment_id AND p.tenant_id=r.tenant_id
+             WHERE ${branchFilter('r')} AND ${within('r.recorded_at')}),0)::text AS refunded,
+           coalesce((SELECT sum(s.discount_minor) FROM internal_sales s WHERE ${branchFilter('s')} AND ${within('s.issued_at')}),0)::text AS discounts,
+           (SELECT count(*)::int FROM payment_receipts p WHERE ${branchFilter('p')} AND ${within('p.recorded_at')}) AS payments`);
+      const daily = await sql.query(
+        `SELECT to_char(p.recorded_at AT TIME ZONE (SELECT timezone FROM tenants),'YYYY-MM-DD') AS day, sum(p.amount_minor)::text AS amount, count(*)::int AS payments
+         FROM payment_receipts p WHERE ${branchFilter('p')} AND ${within('p.recorded_at')} GROUP BY 1 ORDER BY 1`, args);
+      const methods = await sql.query(
+        `SELECT t->>'method' AS method, sum((t->>'amountMinor')::bigint)::text AS amount, count(*)::int AS uses
+         FROM payment_receipts p CROSS JOIN LATERAL jsonb_array_elements(p.tenders) t
+         WHERE ${branchFilter('p')} AND ${within('p.recorded_at')} GROUP BY 1 ORDER BY sum((t->>'amountMinor')::bigint) DESC`, args);
+      const services = await sql.query(
+        `SELECT l.name, count(*)::int AS times, sum(l.amount_minor)::text AS amount
+         FROM wash_order_lines l JOIN wash_orders o ON o.id=l.order_id AND o.tenant_id=l.tenant_id
+         WHERE ${branchFilter('o')} AND ${within('o.created_at')} AND o.state<>'CANCELLED'
+         GROUP BY l.name ORDER BY count(*) DESC, sum(l.amount_minor) DESC LIMIT 10`, args);
+      const washers = await sql.query(
+        `SELECT u.display_name AS name, count(*)::int AS delivered, sum(o.total_minor)::text AS amount
+         FROM wash_orders o JOIN auth_users u ON u.id=o.assigned_user_id AND u.tenant_id=o.tenant_id
+         WHERE ${branchFilter('o')} AND ${within('o.created_at')} AND o.state='DELIVERED'
+         GROUP BY u.id,u.display_name ORDER BY count(*) DESC LIMIT 20`, args);
+      const hours = await sql.query(
+        `SELECT extract(hour FROM o.created_at AT TIME ZONE (SELECT timezone FROM tenants))::int AS hour, count(*)::int AS orders
+         FROM wash_orders o WHERE ${branchFilter('o')} AND ${within('o.created_at')} GROUP BY 1 ORDER BY 1`, args);
+      const customers = await sql.query(
+        `SELECT coalesce(cu.name, v.plate, 'Sin nombre') AS name, count(*)::int AS visits, sum(o.total_minor)::text AS amount
+         FROM wash_orders o JOIN vehicles v ON v.id=o.vehicle_id AND v.tenant_id=o.tenant_id
+         LEFT JOIN customers cu ON cu.id=o.customer_id AND cu.tenant_id=o.tenant_id
+         WHERE ${branchFilter('o')} AND ${within('o.created_at')} AND o.state<>'CANCELLED'
+         GROUP BY coalesce(cu.id::text, v.id::text), coalesce(cu.name, v.plate, 'Sin nombre')
+         HAVING count(*) > 1 ORDER BY count(*) DESC LIMIT 10`, args);
+      const branches = branchId ? [] : await sql.query(
+        `SELECT b.name, count(o.id)::int AS orders, coalesce(sum(o.total_minor) FILTER (WHERE o.state='DELIVERED'),0)::text AS delivered_amount
+         FROM branches b LEFT JOIN wash_orders o ON o.branch_id=b.id AND o.tenant_id=b.tenant_id AND ${within('o.created_at')}
+         WHERE $1::uuid IS NULL GROUP BY b.id,b.name ORDER BY count(o.id) DESC`, args);
+      return {
+        range: { from: q.from, through: q.through, branchId },
+        orders,
+        money: { ...money, net: String(Number(money.collected) - Number(money.refunded)) },
+        daily, methods, services, washers, hours, customers,
+        branches: branches.length > 1 ? branches : [],
+      };
     });
     return reply.header('Cache-Control', 'no-store').send(result);
   });

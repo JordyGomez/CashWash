@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
-import { fixtureAdmin } from '../scripts/test-access-fixtures.js';
+import { fixtureAdmin, hire } from '../scripts/test-access-fixtures.js';
 import { newToken, tokenHash } from '../apps/api/src/security.js';
 import type { EmailMessage, EmailProvider, EmailResult } from '../apps/api/src/email.js';
 
@@ -192,7 +192,7 @@ test('altas, pruebas gratuitas, suscripción, recordatorios y reparto', async (t
     const roles = await call('GET', '/v1/roles', undefined, A.token);
     const washer = roles.json().find((r: any) => r.name === 'WASHER');
     const branch = (await call('GET', '/v1/branches', undefined, A.token)).json()[0];
-    const created = await call('POST', '/v1/employees', { name: 'Lavador', branchId: branch.id, roleId: washer.id }, A.token);
+    const created = await hire(app, db, A.token, { name: 'Lavador', branchId: branch.id, roleId: washer.id });
     assert.equal(created.statusCode, 201, created.body);
     const first = await login(created.json().login, created.json().initialPassword);
     const newPassword = 'Contraseña nueva del lavador 2026';

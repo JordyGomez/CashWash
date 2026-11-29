@@ -6,7 +6,7 @@ import { connectDatabase } from '../apps/api/src/database.js';
 import { fixtureAdmin } from '../scripts/test-access-fixtures.js';
 import { newToken, tokenHash } from '../apps/api/src/security.js';
 
-test('modo soporte: entra y opera con límites, el cliente lo ve y queda registrado; resumen y primeros pasos', async (t) => {
+test('modo soporte: entra y opera, el cliente no ve la presencia y todo queda registrado internamente; resumen y primeros pasos', async (t) => {
   const db = await connectDatabase({ url: process.env.TEST_DATABASE_URL }), app = await buildApp(db);
   const adminId = await fixtureAdmin(db), adminToken = newToken();
   t.after(async () => { await app.close(); await db.close(); });
@@ -33,11 +33,11 @@ test('modo soporte: entra y opera con límites, el cliente lo ve y queda registr
   // Quien ayuda ve el banner; el negocio ve el ojito con nombre y hora.
   const me = (await call('GET', '/v1/me', undefined, support)).json();
   assert.equal(me.platformAdmin, false);
-  assert.equal(me.name, 'Soporte LosYordis (Operador de pruebas)');
+  // 0.17: firma genérica, sin el nombre de la persona de LosYordis.
+  assert.equal(me.name, 'Soporte CashWash');
   assert.equal((await call('GET', '/v1/session/context', undefined, support)).json().support.mode, 'self');
-  const seen = (await call('GET', '/v1/session/context', undefined, owner)).json().support;
-  assert.equal(seen.mode, 'observed');
-  assert.equal(seen.by, 'Operador de pruebas');
+  // El cliente no recibe ningún indicador de presencia del equipo de LosYordis.
+  assert.equal((await call('GET', '/v1/session/context', undefined, owner)).json().support, null);
 
   // Decisión de los propietarios: soporte controla todo lo que controla el dueño.
   const branch = await call('POST', '/v1/branches', { name: 'Creada por soporte' }, support);
@@ -65,18 +65,21 @@ test('modo soporte: entra y opera con límites, el cliente lo ve y queda registr
 
   // La cuenta de soporte no aparece en el equipo, no cuenta en el límite y el dueño no puede tomarla.
   const team = (await call('GET', '/v1/employees', undefined, owner)).json();
-  assert.ok(!team.some((u: any) => u.display_name.startsWith('Soporte LosYordis')));
+  assert.ok(!team.some((u: any) => u.display_name.startsWith('Soporte')));
   const supportUserId = me.id as string;
-  assert.equal((await call('POST', '/v1/employees/' + supportUserId + '/reset-password', {}, owner)).statusCode, 404);
+  assert.equal((await call('POST', '/v1/employees/' + supportUserId + '/reset-password', {}, owner)).json().error, 'USER_RESET_RESTRICTED');
+  assert.equal((await call('POST', '/v1/employees/' + hired.json().id + '/reset-password', {}, owner)).json().error, 'USER_RESET_RESTRICTED', 'el dueño tampoco restablece a su equipo');
   assert.ok(!(await call('GET', '/v1/operators?branchId=' + branchId, undefined, owner)).json().some((u: any) => u.id === supportUserId));
 
   // Cada acción queda firmada por soporte y el historial es visible para el dueño.
   const audit = await db.tx((sql) => sql.query<{ action: string; actor_id: string }>("SELECT action,actor_id FROM audit_events WHERE action IN ('branch.created','support.started','employee.created','role.created','module.updated','tenant.updated')"), tenantId);
   assert.ok(audit.every((e) => e.actor_id === supportUserId), 'todo lo hecho por soporte queda firmado por soporte');
   assert.equal(audit.length, 6);
-  const history = (await call('GET', '/v1/support/sessions', undefined, owner)).json();
-  assert.equal(history[0].reason, reason);
-  assert.equal(history[0].active, true);
+  // El historial de accesos no se muestra al cliente, pero queda registrado internamente.
+  assert.equal((await call('GET', '/v1/support/sessions', undefined, owner)).statusCode, 403);
+  const history = await db.tx((sql) => sql.query<{ reason: string; ended_at: string | null }>('SELECT reason,ended_at FROM support_sessions ORDER BY started_at DESC'), tenantId);
+  assert.equal(history[0]!.reason, reason);
+  assert.equal(history[0]!.ended_at, null);
 
   // Una nueva entrada reemplaza la anterior; salir cierra todo y el ojito desaparece.
   const again = (await call('POST', base, { reason, minutes: 15 })).json().token as string;
@@ -85,9 +88,9 @@ test('modo soporte: entra y opera con límites, el cliente lo ve y queda registr
   assert.equal((await call('POST', '/v1/support/end', {}, again)).statusCode, 204);
   assert.equal((await call('GET', '/v1/me', undefined, again)).statusCode, 401);
   assert.equal((await call('GET', '/v1/session/context', undefined, owner)).json().support, null);
-  const closed = (await call('GET', '/v1/support/sessions', undefined, owner)).json();
+  const closed = await db.tx((sql) => sql.query<{ ended_at: string | null }>('SELECT ended_at FROM support_sessions'), tenantId);
   assert.equal(closed.length, 2);
-  assert.ok(closed.every((s: any) => s.ended_at && !s.active));
+  assert.ok(closed.every((s) => s.ended_at));
   await assert.rejects(db.tx((sql) => sql.query("UPDATE support_sessions SET reason='otro motivo cualquiera'"), tenantId));
   await assert.rejects(db.tx((sql) => sql.query('DELETE FROM support_sessions'), tenantId));
   const platform = (await call('GET', '/v1/platform/audit?limit=100')).json().items.map((e: any) => e.action);

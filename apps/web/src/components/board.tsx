@@ -16,16 +16,18 @@ import type { Board as BoardData, History, Order, Session } from '../lib/types';
 import { Dialog, Empty, Field, Icon, Loading, Notice, SectionHeading } from './ui';
 import { BaySelect } from './bay-select';
 
+// Columnas según el estado real de la orden (0.17). Entregadas y canceladas están en Historial.
 const groups = [
-  { key: 'waiting', name: 'En espera', states: ['RECEIVED', 'WAITING', 'ASSIGNED'] },
+  { key: 'pending', name: 'Pendientes', states: ['RECEIVED'] },
+  { key: 'queued', name: 'En espera', states: ['WAITING'] },
+  { key: 'assigned', name: 'Asignadas', states: ['ASSIGNED'] },
   {
     key: 'washing',
-    name: 'En lavado',
+    name: 'En proceso',
     states: ['EXTERIOR', 'INTERIOR', 'DETAILING', 'DRYING', 'INSPECTION'],
   },
-  { key: 'ready', name: 'Listos para entregar', states: ['READY'] },
+  { key: 'ready', name: 'Terminadas', states: ['READY'] },
 ];
-const TodaySummary = dynamic(() => import('./insights').then((m) => m.TodaySummary), { ssr: false });
 const GettingStarted = dynamic(() => import('./insights').then((m) => m.GettingStarted), { ssr: false });
 
 export function Board({
@@ -77,8 +79,6 @@ export function Board({
           )
         }
       />
-      {onNavigate && <GettingStarted session={session} onNavigate={onNavigate} />}
-      {branchId && <TodaySummary session={session} branchId={branchId} />}
       <div className="board-toolbar">
         <div className="search-input">
           <Icon name="search" size={18} />
@@ -182,6 +182,8 @@ export function Board({
           Hay más de 100 órdenes activas. El tablero prioriza las urgentes y las recibidas primero.
         </Notice>
       )}
+      {/* El Kanban es lo primero; la guía de primeros pasos queda debajo. */}
+      {onNavigate && <GettingStarted session={session} onNavigate={onNavigate} />}
       <p className="board-footnote">
         <Icon name="lock" size={14} />
         Las etapas de lavado y el estado de pago son independientes.
@@ -220,7 +222,7 @@ function OrderCard({ order, onSelect }: { order: Order; onSelect: () => void }) 
         </span>
         <span>
           <Icon name="people" size={14} />
-          {order.assigned_name ?? 'Sin asignar'}
+          {order.assigned_name ?? (order.state === 'WAITING' ? 'Esperando lavador o área libre' : 'Sin asignar')}
           {order.bay ? ' · ' + order.bay : ''}
         </span>
       </div>

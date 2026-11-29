@@ -1254,3 +1254,41 @@ dialog.whats-new::backdrop {
 [data-motion='on'] .license-lock {
   animation: dialog-enter 220ms var(--motion-ease) backwards;
 }
+
+/* 0.17 — Reportes: barras horizontales ligeras, sin librerías de gráficos. */
+.report-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-top: 18px; }
+.report-grid h3 { margin: 0 0 10px; font-size: 0.95rem; }
+.report-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.report-bars li { display: grid; grid-template-columns: minmax(90px, 1.2fr) 2fr auto; gap: 10px; align-items: center; font-size: 0.88rem; }
+.report-bars li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--brand, #0f766e) 12%, transparent); overflow: hidden; }
+.report-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand, #0f766e); }
+.report-bars strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.report-tiles { margin-top: 14px; }
+@media (max-width: 520px) { .report-bars li { grid-template-columns: 1fr auto; } .report-bar { grid-column: 1 / -1; order: 3; } }
+
+/* 0.17 — Kanban por estado real: cinco columnas que se adaptan al ancho disponible. */
+.kanban { grid-template-columns: repeat(5, minmax(220px, 1fr)); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; }
+.kanban-column { scroll-snap-align: start; }
+.queued .column-dot { background: #d08a4a; }
+.assigned .column-dot { background: #5b8fc9; }
+@media (max-width: 1100px) { .kanban { grid-template-columns: repeat(5, minmax(240px, 82vw)); } }
+
+/* 0.17 — Recuperación de contraseña y formularios en línea. */
+.auth-forgot { margin: 10px 0 0; text-align: center; }
+.password-recovery { display: grid; gap: 12px; }
+.password-recovery h3 { margin: 0; }
+.inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.inline-form input { flex: 1 1 200px; min-width: 0; }
+
+/* 0.17 — Superadmin: funcionalidades, usuarios, búsqueda global. */
+.panel-host { display: block; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.feature-group { border: 1px solid var(--line, #e3edf0); border-radius: 12px; padding: 10px 14px; margin: 12px 0; }
+.feature-group legend { font-weight: 650; padding: 0 6px; }
+.feature-row { align-items: flex-start; padding: 6px 0; }
+.feature-row small { display: block; color: var(--muted, #4b6670); }
+.surface-inset { border-top: 1px solid var(--line, #e3edf0); margin-top: 16px; padding-top: 12px; }
+.platform-search { position: relative; margin: 12px 0 16px; max-width: 560px; }
+.platform-search-results { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: 8px; border-radius: 12px; background: var(--surface, #fff); box-shadow: 0 12px 32px rgba(16, 36, 44, 0.18); display: grid; gap: 4px; max-height: 320px; overflow: auto; }
+.platform-search-results .text-button { text-align: left; width: 100%; }

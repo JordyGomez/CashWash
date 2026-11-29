@@ -20,13 +20,13 @@ El lavador solo ve sus órdenes asignadas, sin importes ni administración. El c
 
 ## Alcance y límites
 
-La licencia restringida conserva consultas y bloquea escrituras. El superadmin, previamente aprovisionado con MFA, dispone de un formulario por ID de empresa para actualizar todas las condiciones de una licencia; dispone de listado de empresas e invitaciones; no hay impersonación de soporte.
+La licencia restringida conserva consultas y bloquea escrituras. El superadmin, previamente aprovisionado, dispone de un formulario por ID de empresa para actualizar todas las condiciones de una licencia; dispone de listado de empresas e invitaciones; no hay impersonación de soporte.
 
 Clientes/vehículos tienen búsqueda y paginación. Catálogo muestra hasta 50 servicios y recepción hasta 100, con indicación del límite; los selectores de contactos usan los primeros 100. El tablero muestra hasta 100 órdenes con aviso; la API ofrece el histórico paginado, cuya pantalla completa está pendiente. Editar/desactivar empleados y reasignar roles todavía no tiene contrato API. No hay recuperación automática de contraseña del propietario, invitaciones por correo, notificaciones push, arrastre de tarjetas ni uso offline.
 
 Caja y cobros permite abrir turnos, registrar pagos manuales mixtos y descuentos/abonos autorizados, imprimir recibos internos, devolver recibos y cerrar con arqueo. La preferencia billing se habilita en Configuración; una prueba gratuita lo incluye. Consulta docs/caja-cobros.md. Facturas fiscales, terminales integradas y demás módulos previstos continúan pendientes y no simulan autorizaciones. Revisar docs/seguridad.md antes de exponer públicamente.
 
-En 0.5, «Tengo una invitación» permite activar una empresa con el código de LosYordis. No existe registro abierto con prueba automática. `/superadmin` es la entrada de administración de plataforma y `/superadmin/activar` permite a los fundadores elegir contraseña y configurar TOTP usando una invitación privada.
+En 0.5, «Tengo una invitación» permite activar una empresa con el código de LosYordis. No existe registro abierto con prueba automática. `/superadmin` es la entrada de administración de plataforma y `/superadmin/activar` permite a los fundadores elegir su contraseña usando una invitación privada.
 
 En 0.6, el superadmin puede registrar nombre de plan, período mensual/anual/personalizado, precio acordado opcional y moneda DOP/USD al invitar o gestionar una empresa. «Ver historial» muestra aprobaciones y cambios con autor, motivo y condiciones anteriores. Una edición desactualizada se rechaza y pide revisar el contrato vigente. En el negocio, Configuración → Mi licencia permite consultar plan, precio, vencimiento y límites; las renovaciones las autoriza LosYordis.
 

@@ -35,7 +35,7 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 | `claude/clever-cannon-mvy4bf` | Claude de Yordi Gómez | Trabajo 0.9 descrito abajo; PR hacia `main` |
 
 **Decisiones vigentes**
-- Login de superadmin **con TOTP** desde 0.15: lo pidió Yordi Lewis el 2026-11-29, después de que el repositorio pasara a ser público. Hasta 0.14 entraba solo con contraseña (commit `0394193`).
+- Login de superadmin **solo con correo y contraseña** desde 0.17, por orden de Yordi Gómez (2026-11-29); reemplaza el TOTP que pidió Yordi Lewis para 0.15. Los asistentes no lo vuelven a añadir ni lo proponen ni se lo recuerdan a Yordi Gómez hasta que él lo pida (ver `CLAUDE.md`). Las columnas antiguas quedan sin uso y sin borrar.
 - Participación de los fundadores: 50/50 (`platform_beneficiaries`). Cambiarla requiere acuerdo de ambos y una migración nueva.
 - Yordi Lewis y Yordi Gómez pueden desplegar, cambiar o revertir lo que quieran, incluida producción. Los asistentes solo despliegan a producción con autorización de cualquiera de los dos dueños.
 - Supabase como destino de base de datos sigue a cargo de Yordi Lewis (ver `docs/despliegue.md`).
@@ -48,6 +48,15 @@ Reglas para los asistentes (los dos Claude) que se derivan de eso:
 - Asesoría contable/legal sobre el reparto entre socios y los comprobantes de la suscripción.
 
 ## Sesiones
+
+### 2026-11-29 — Claude de Yordi Gómez — actualización integral (0.17, migración 016)
+
+- **Pedido de Yordi Gómez:** actualización integral de 20 puntos (cuentas, Kanban, asignación automática, Reportes, Soporte, funcionalidades por empresa, tema automático, búsqueda solo en superadmin…).
+- **Rama:** `claude/clever-cannon-mvy4bf`, desde `main` `6e2a095`. Migración **016**, versión **0.17.0**.
+- **Acceso de superadmin:** por orden de Yordi Gómez, sin segundo factor en el login ni en la activación de fundadores. Se reemplaza lo que pidió Yordi Lewis en 0.15. Sus pruebas de límite de intentos se conservan (`tests/superadmin-security.test.ts`) y solo se quitaron los pasos de código. Regla permanente en `CLAUDE.md`.
+- Detalle de rutas en `docs/api.md` (0.17) y de tablas en `docs/base-de-datos.md` (migración 016).
+- **Restablecer accesos** (pedido de Yordi Gómez): solo los superadmins (modo soporte o panel de plataforma). El dueño recibe 403 USER_RESET_RESTRICTED y en Equipo ve «Pedir a soporte que restablezca», que abre una solicitud ACCESS_RECOVERY.
+- **Publicada en producción** el 2026-11-29 a las 19:50 UTC con autorización de Yordi Gómez: despliegue `dpl_AymqZXMLMFKcsyHUVHsPrsmg28mA` (commit `ef4908f`), respaldo previo del esquema 15 y `actualizar-produccion-0.17.sql`. Salud: 0.17.0 y esquema 16. Se conservan las mismas filas (2 empresas, 7 cuentas, 2 licencias).
 
 ### 2026-11-29 — Claude de Yordi Lewis — segundo factor y límite de intentos (0.15, migración 014)
 

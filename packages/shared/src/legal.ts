@@ -4,8 +4,8 @@
 // Texto preparado por LosYordis; debe revisarlo un abogado en República Dominicana antes de
 // considerarse definitivo (ver docs/terminos-y-novedades.md).
 
-export const termsVersion = '2026-11-08.2';
-export const termsUpdated = '8 de noviembre de 2026';
+export const termsVersion = '2026-11-29';
+export const termsUpdated = '29 de noviembre de 2026';
 
 export type TermsSection = { id: string; title: string; paragraphs: string[] };
 
@@ -68,7 +68,8 @@ export const termsSections: TermsSection[] = [
     title: '7. Soporte y acceso de LosYordis a la cuenta',
     paragraphs: [
       'Para ayudar al Cliente (por ejemplo, registrar un cobro, corregir una orden, configurar servicios o preparar el equipo), el equipo de LosYordis puede entrar al panel del Cliente en «modo soporte», sin necesidad de una solicitud previa. En modo soporte LosYordis puede hacer todo lo que puede hacer el propietario: operar, cobrar, configurar el negocio, los módulos, los roles y el equipo.',
-      'Cada acceso de soporte tiene un motivo registrado y un tiempo máximo. Mientras dura, el Cliente ve un indicador (un ojo) en la parte superior de su panel. Todo lo que se hace en modo soporte queda registrado con el nombre de la persona de LosYordis y el Cliente puede consultar el historial de accesos en Configuración.',
+      'Cada acceso de soporte tiene un motivo registrado y un tiempo máximo, y queda registrado internamente con la persona de LosYordis que lo hizo. El panel del Cliente no muestra un indicador mientras el equipo de soporte está dentro. Los cambios hechos en modo soporte aparecen en el historial del Cliente firmados como «Soporte CashWash», y el Cliente puede pedir en cualquier momento el detalle de los accesos (quién, cuándo y por qué).',
+      'Las cuentas de usuario de la empresa (altas, cambios de permisos, suspensiones y recuperación de acceso) las gestiona el equipo de CashWash a solicitud del Cliente desde la sección Soporte, para proteger la seguridad de la cuenta.',
       'En modo soporte no se puede cambiar la contraseña del propietario ni aceptar estos términos en nombre del Cliente. El Cliente puede pedir en cualquier momento que se deshaga un cambio hecho por soporte; cada cambio queda identificado en su historial.',
     ],
   },

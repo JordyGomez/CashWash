@@ -45,10 +45,11 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   ).toEqual([]);
   await page.getByRole('button', { name: 'Servicios', exact: true }).click();
   await page.getByRole('button', { name: 'Nuevo servicio', exact: true }).click();
-  await page.getByLabel('Nombre del servicio', { exact: true }).fill('Lavado exterior');
+  // Servicio propio, distinto de los iniciales de la plantilla (0.17).
+  await page.getByLabel('Nombre del servicio', { exact: true }).fill('Lavado exterior express');
   await page.getByLabel('Precio para Sedán', { exact: true }).fill('350.00');
   await page.getByRole('button', { name: 'Guardar servicio', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Lavado exterior', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lavado exterior express', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Áreas de lavado', exact: true }).click();
   await page.getByRole('button', { name: 'Nueva área', exact: true }).click();
   await page.getByLabel('Nombre del área', { exact: true }).fill('Bahía 1');
@@ -61,23 +62,29 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await page.screenshot({ path: '/tmp/cashwash-areas-mobile.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Equipo', exact: true }).click();
-  await page.getByRole('button', { name: 'Nueva persona', exact: true }).click();
+  // 0.17: el dueño solicita la cuenta a soporte; LosYordis la crea (aquí, con el hook de pruebas).
+  await page.getByRole('button', { name: 'Solicitar nueva persona', exact: true }).click();
   await page.getByLabel('Nombre y apellido', { exact: true }).fill('Ana Lavadora');
   await page.getByLabel('Rol de acceso', { exact: true }).selectOption({ label: 'Lavador' });
-  await page.getByRole('button', { name: 'Crear acceso', exact: true }).click();
-  const workerLogin = await page
-    .getByLabel('Identificador de acceso', { exact: true })
-    .textContent();
-  const workerInitialPassword = await page
-    .getByLabel('Contraseña inicial', { exact: true })
-    .textContent();
-  expect(workerInitialPassword!.length).toBeGreaterThanOrEqual(24);
-  await page.getByRole('button', { name: 'Ya guardé los datos', exact: true }).click();
+  await page.getByRole('button', { name: 'Enviar solicitud', exact: true }).click();
+  await expect(page.getByText(/Solicitud enviada a soporte/)).toBeVisible();
+  const issued = await (await page.request.post('http://127.0.0.1:3101/__test/fulfil-user-request')).json();
+  const workerLogin = issued.login as string;
+  const workerInitialPassword = issued.temporaryPassword as string;
+  expect(workerInitialPassword.length).toBeGreaterThanOrEqual(24);
+  await page.getByRole('button', { name: 'Soporte', exact: true }).click();
+  await expect(page.getByText('Completada', { exact: true }).first()).toBeVisible();
+  // El dueño no restablece accesos: lo pide a CashWash con un clic.
+  await page.getByRole('button', { name: 'Equipo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Restablecer acceso', exact: true })).toHaveCount(0);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Pedir a soporte que restablezca', exact: true }).click();
+  await expect(page.getByText(/CashWash restablecerá el acceso/)).toBeVisible();
   await page.getByRole('button', { name: 'Recepción', exact: true }).click();
   await page.getByLabel('Placa', { exact: true }).fill('A123456');
   await page.getByLabel('Marca (opcional)', { exact: true }).fill('Toyota');
   await page.getByLabel('Modelo (opcional)', { exact: true }).fill('Corolla');
-  await page.getByRole('checkbox', { name: /Lavado exterior/ }).check();
+  await page.getByRole('checkbox', { name: /Lavado exterior express/ }).check();
   await page.getByLabel('Área o bahía (opcional)', { exact: true }).selectOption(bay.id);
   const created = page.waitForResponse(
     (r) => r.url().endsWith('/api/backend/orders') && r.request().method() === 'POST',
@@ -184,9 +191,12 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   });
   expect(cancelledVisit.status()).toBe(201);
   const cancelledOrder = await cancelledVisit.json();
+  // 0.17: sin lavador ni área elegidos, la orden se asigna sola al lavador libre (Ana).
+  expect(cancelledOrder.state).toBe('ASSIGNED');
+  expect(cancelledOrder.assigned_user_id).toBeTruthy();
   const cancellation = await page.request.patch('/api/backend/orders/' + cancelledOrder.id + '/state', {
     headers: { origin: 'http://127.0.0.1:3100' },
-    data: { state: 'CANCELLED', version: 1, note: 'Cliente cancela su segunda visita de prueba' },
+    data: { state: 'CANCELLED', version: cancelledOrder.version, note: 'Cliente cancela su segunda visita de prueba' },
   });
   expect(cancellation.status()).toBe(200);
   await page.getByRole('button', { name: 'Historial', exact: true }).click();
@@ -217,12 +227,13 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   await worker.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
   await worker.getByRole('button', { name: 'Abrir navegación', exact: true }).click();
   await worker.getByRole('button', { name: 'Historial', exact: true }).click();
-  await expect(worker.getByRole('table').getByRole('row')).toHaveCount(2);
+  // Ana ve sus dos órdenes: la entregada y la cancelada que se le asignó automáticamente (0.17).
+  await expect(worker.getByRole('table').getByRole('row')).toHaveCount(3);
   await expect(worker.getByRole('table').getByRole('columnheader', { name: 'Importe de orden', exact: true })).toHaveCount(0);
   await expect(worker.getByText(/RD\$/)).toHaveCount(0);
   expect(await worker.getByRole('region', { name: 'Resultados del historial', exact: true }).evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await worker.getByRole('button', { name: /^Ver visita / }).scrollIntoViewIfNeeded();
-  await expect(worker.getByRole('button', { name: /^Ver visita / })).toBeInViewport();
+  await worker.getByRole('button', { name: /^Ver visita / }).first().scrollIntoViewIfNeeded();
+  await expect(worker.getByRole('button', { name: /^Ver visita / }).first()).toBeInViewport();
   expect(await worker.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await worker.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await worker.screenshot({ path: '/tmp/cashwash-history-mobile.png', fullPage: true, animations: 'disabled' });
@@ -238,7 +249,8 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
   ).json();
   expect(foreign.tenant.id).not.toBe(own.tenant.id);
   await page.getByRole('button', { name: 'Áreas de lavado', exact: true }).click();
-  await expect(page.getByText('0 vehículo(s)', { exact: true })).toBeVisible();
+  // Las 3 áreas de la plantilla inicial (0.17) y la Bahía 1 creada en la prueba, todas libres.
+  await expect(page.getByText('0 vehículo(s)', { exact: true })).toHaveCount(4);
   await page.getByRole('button', { name: 'Editar área Bahía 1', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Área activa', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Guardar área', exact: true }).click();
@@ -258,10 +270,14 @@ test('recepción real, asignación, acceso de lavador, entrega y aislamiento ent
     page.getByRole('checkbox', { name: 'Control de empleados', exact: true }),
   ).toBeChecked();
   await expect(page.getByRole('button', { name: 'Equipo', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Usar tema oscuro', exact: true }).click();
+  // 0.17: tema automático según el navegador (prefers-color-scheme), sin botón y en tiempo real.
+  await expect(page.getByRole('button', { name: /Usar tema (oscuro|claro)/ })).toHaveCount(0);
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.route('**/api/auth/logout', (route) => route.abort());
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
   await expect(

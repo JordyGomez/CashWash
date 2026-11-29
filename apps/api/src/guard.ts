@@ -10,7 +10,7 @@ import { passwordWeakness } from '../../../packages/shared/src/passwords.js';
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 /** Hash con prefijo de propósito: «acct» (correo), «ip», «pwd» (cambio de contraseña), «uid». */
-export const throttleKey = (kind: 'acct' | 'ip' | 'pwd', value: string) => kind + ':' + sha(kind + '|' + value.toLowerCase());
+export const throttleKey = (kind: 'acct' | 'ip' | 'pwd' | 'rst', value: string) => kind + ':' + sha(kind + '|' + value.toLowerCase());
 export const ipHash = (ip: string) => sha('ip|' + ip);
 
 export type ThrottleRule = { key: string; threshold: number; baseSeconds: number; maxSeconds: number };

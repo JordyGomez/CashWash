@@ -34,7 +34,9 @@ export async function supportState(sql: Sql, user: User) {
   ))[0];
   if (isSupportAccount(user))
     return { mode: 'self' as const, by: active?.admin_name ?? null, until: active?.expires_at ?? null };
-  return active ? { mode: 'observed' as const, by: active.admin_name, until: active.expires_at } : null;
+  // 0.17: la empresa no recibe ningún indicador de presencia del equipo de LosYordis. Los accesos
+  // quedan registrados internamente (support_sessions y auditoría de plataforma).
+  return null;
 }
 
 async function ensureSupportAccount(sql: Sql, tenantId: string, admin: User, name: string) {
@@ -49,7 +51,7 @@ async function ensureSupportAccount(sql: Sql, tenantId: string, admin: User, nam
   const existing = (await sql.query<{ id: string }>('SELECT id FROM auth_users WHERE tenant_id=$1 AND support_admin_id=$2 FOR UPDATE', [tenantId, admin.id]))[0];
   if (existing) {
     await sql.query('UPDATE auth_users SET display_name=$1,role_id=$2,active=true,must_change_password=false WHERE id=$3',
-      ['Soporte LosYordis (' + name + ')', role.id, existing.id]);
+      ['Soporte CashWash', role.id, existing.id]);
     return existing.id;
   }
   const id = randomUUID();
@@ -58,7 +60,7 @@ async function ensureSupportAccount(sql: Sql, tenantId: string, admin: User, nam
     `INSERT INTO auth_users(id,email,password_hash,tenant_id,role_id,display_name,support_admin_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [id, 'soporte.' + admin.id.slice(0, 8) + '@' + tenantId + '.cashwash.local', await hashPassword(newPassword()),
-      tenantId, role.id, 'Soporte LosYordis (' + name + ')', admin.id],
+      tenantId, role.id, 'Soporte CashWash', admin.id],
   );
   return id;
 }
@@ -113,8 +115,10 @@ export function registerSupport(app: FastifyInstance, db: Database, currentUser:
   });
 
   // Historial visible para el dueño: quién entró, cuándo, por qué y hasta cuándo.
+  // Historial de accesos de soporte: solo para el equipo interno (cuenta de soporte), no para clientes.
   app.get('/v1/support/sessions', async (request, reply) => {
-    const rows = await tenantAction(request, 'tenant.read', false, async (sql) => {
+    const rows = await tenantAction(request, 'tenant.read', false, async (sql, c) => {
+      if (!isSupportAccount(c.user)) throw new HttpError(403, 'FORBIDDEN', 'No disponible');
       z.object({}).strict().parse(request.query);
       return sql.query(
         `SELECT id,admin_name,reason,started_at,expires_at,ended_at,

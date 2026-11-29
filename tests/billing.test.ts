@@ -1,4 +1,4 @@
-import { testInvitation } from '../scripts/test-access-fixtures.js';
+import { testInvitation, hire, manualAssignment } from '../scripts/test-access-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -42,6 +42,8 @@ test('caja y cobros manuales: saldos, recibos inmutables, concurrencia y aislami
       businessName: 'Caja de pruebas',
     });
     assert.equal(registered.statusCode, 201, registered.body);
+    // Estas pruebas cubren la asignación manual; la automática tiene sus propias pruebas.
+    await manualAssignment(db, registered.json().tenantId);
     const logged = await call('POST', '/v1/auth/login', undefined, { email, password });
     return { ...registered.json(), token: logged.json().token as string };
   }
@@ -113,7 +115,7 @@ test('caja y cobros manuales: saldos, recibos inmutables, concurrencia y aislami
     const roles = (await call('GET', '/v1/roles', a.token)).json();
     const washer = roles.find((r: { name: string }) => r.name === 'WASHER');
     const employee = (
-      await call('POST', '/v1/employees', a.token, {
+      await hire(app, db, a.token, {
         name: 'Lavador',
         roleId: washer.id,
         branchId: a.branchId,
@@ -389,7 +391,7 @@ test('caja y cobros manuales: saldos, recibos inmutables, concurrencia y aislami
         .json()
         .find((r: { name: string }) => r.name === 'CASHIER');
       const employee = (
-        await call('POST', '/v1/employees', a.token, {
+        await hire(app, db, a.token, {
           name: 'Cajero de prueba',
           roleId: role.id,
           branchId: a.branchId,

@@ -16,6 +16,49 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const releases: Release[] = [
   {
+    version: '0.17.0',
+    date: '29 de noviembre de 2026',
+    title: 'Tu car wash, listo y más sencillo',
+    items: [
+      {
+        icon: 'board',
+        title: 'El tablero, lo primero',
+        text: 'Al entrar ves el tablero con cada orden en su etapa: pendientes, en espera, asignadas, en proceso y terminadas. Los números y gráficas ahora están en la nueva sección Reportes.',
+        audience: 'all',
+      },
+      {
+        icon: 'people',
+        title: 'Lavador y área asignados solos',
+        text: 'Cada vehículo que recibes se asigna a un lavador y un área libres. Si todos están ocupados, la orden queda en espera y se asigna sola en cuanto alguien termine. Puedes cambiar la asignación cuando quieras.',
+        audience: 'all',
+      },
+      {
+        icon: 'lock',
+        title: '¿Olvidaste tu contraseña?',
+        text: 'Desde la pantalla de entrada puedes pedir un enlace a tu correo para elegir una contraseña nueva.',
+        audience: 'all',
+      },
+      {
+        icon: 'help',
+        title: 'Soporte en tu menú',
+        text: 'Para sumar una persona al equipo, recuperar un acceso o cambiar permisos, pídelo en Soporte y nuestro equipo lo hace por ti. Ahí ves el estado de cada solicitud.',
+        audience: 'owner',
+      },
+      {
+        icon: 'chart',
+        title: 'Reportes de tu negocio',
+        text: 'Ingresos, servicios más pedidos, desempeño de cada lavador, horas de más trabajo, métodos de pago y clientes frecuentes, por el período que elijas.',
+        audience: 'owner',
+      },
+      {
+        icon: 'check',
+        title: 'Actualizamos los términos',
+        text: 'Explicamos cómo te ayuda el equipo de soporte y cómo se gestionan las cuentas de tu empresa. Te pediremos aceptarlos una vez.',
+        audience: 'owner',
+      },
+    ],
+  },
+  {
     version: '0.16.0',
     date: '29 de noviembre de 2026',
     title: 'Tu cuenta, mejor protegida',

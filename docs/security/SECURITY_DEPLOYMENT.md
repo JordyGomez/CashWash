@@ -56,16 +56,17 @@ En el DNS del dominio de `EMAIL_FROM`:
 - DMARC: TXT en `_dmarc` con `v=DMARC1; p=quarantine; rua=mailto:<buzón de los dueños>; adkim=s; aspf=s`. Subir a `p=reject` tras dos semanas sin fallos.
 - El remitente debe usar el mismo dominio verificado (alineación).
 
-## 5. Segundo factor de superadmin
+## 5. Acceso de superadmin
 
-Activo desde 0.15 (Yordi Lewis). Si un fundador pierde su autenticador, el otro fundador o el aprovisionamiento (`npm run admin:provision`) restablecen su cuenta. Mejora pendiente: códigos de recuperación de un solo uso.
+Desde 0.17 el superadmin entra con correo y contraseña (decisión de los dueños). `MFA_ENCRYPTION_KEY` sigue configurada pero ya no se usa en el acceso; no la borres sin revisar antes el arranque (`main.ts`, `serverless.ts`).
 
-## 6. Requisitos para un futuro «olvidé mi contraseña»
+## 6. «Olvidé mi contraseña» (implementado en 0.17)
 
 - Token de 256 bits, guardado solo como hash, de un solo uso y válido 30 minutos, con bloqueo de intentos por correo e IP.
 - Respuesta idéntica exista o no la cuenta.
 - Al restablecer, revocar todas las sesiones. Enlace solo al `WEB_ORIGIN` fijo, nunca a un dominio tomado de la petición.
-- Nunca enviar contraseñas por correo. Requiere `RESEND_API_KEY` y `EMAIL_FROM`.
+- Nunca enviar contraseñas por correo. Requiere `RESEND_API_KEY` y `EMAIL_FROM`: sin ellos la pantalla responde igual pero no llega ningún correo, y la recuperación se pide a Soporte.
+- Excluye cuentas de superadmin e identificadores internos de empleados (`*.cashwash.local`).
 
 ## 7. Respuesta a incidentes
 

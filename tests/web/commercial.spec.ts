@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { totp } from '../../apps/api/src/security.js';
 
 async function activateFounder(page: Page) {
   const founder = await (await page.request.post('http://127.0.0.1:3101/__test/founder', { data: { email: 'yordilewis@gmail.com' } })).json();
@@ -8,12 +7,11 @@ async function activateFounder(page: Page) {
   await page.getByLabel('Correo fundador', { exact: true }).fill(founder.email);
   await page.getByLabel('Código privado de activación', { exact: true }).fill(founder.invitationCode);
   await page.getByRole('button', { name: 'Configurar mi acceso', exact: true }).click();
-  const seed = page.getByLabel('Clave para tu autenticador', { exact: true });
-  await expect(seed).toBeVisible();
+  await expect(page.getByLabel('Tu nueva contraseña', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Código del autenticador', { exact: true })).toHaveCount(0);
   const secret = 'Contraseña privada del segundo fundador 2026';
   await page.getByLabel('Tu nueva contraseña', { exact: true }).fill(secret);
   await page.getByLabel('Confirmar tu contraseña', { exact: true }).fill(secret);
-  await page.getByLabel('Código del autenticador', { exact: true }).fill(totp(await seed.inputValue()));
   await page.getByRole('button', { name: 'Activar mi superadmin', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Empresas y licencias', exact: true })).toBeVisible();
 }
@@ -71,35 +69,35 @@ test('alta propia pendiente, prueba gratis, aviso de pago y empresa creada para 
   await owner.waitForTimeout(1600);
   await expect(owner.getByRole('status', { name: 'Aviso de suscripción' }), 'no reaparece en la misma etapa').toHaveCount(0);
 
-  // Modo soporte: LosYordis entra al panel del cliente, el cliente ve el ojito y todo queda registrado.
+  // Modo soporte: LosYordis entra al panel del cliente sin indicador visible para el cliente (0.17).
   await page.getByRole('button', { name: 'Entrar al panel de ' + name, exact: true }).click();
   const support = page.getByRole('region', { name: 'Entrar al panel de ' + name, exact: true });
   await support.getByLabel('Motivo del acceso', { exact: true }).fill('La dueña pidió ayuda para registrar un cobro');
   await support.getByRole('button', { name: 'Entrar en modo soporte', exact: true }).click();
   await expect(page.getByText(/Modo soporte/).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  // Las estadísticas viven en Reportes; el panel principal es el Kanban.
+  await page.getByRole('button', { name: 'Reportes', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Resumen de hoy' })).toBeVisible();
   await page.waitForTimeout(800);
   await page.screenshot({ path: '/tmp/cashwash-support-mode.png', animations: 'disabled' });
+  // La búsqueda general ya no está en el panel de clientes.
   await page.keyboard.press('Control+k');
-  const palette = page.getByRole('dialog', { name: 'Búsqueda rápida' });
-  await palette.getByLabel('Buscar sección o acción', { exact: true }).fill('cobr');
-  await expect(palette.getByRole('option', { name: /Cobrar una orden/ })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Búsqueda rápida' })).toHaveCount(0);
+  // El cliente no ve ningún indicador de presencia mientras soporte está dentro.
   await owner.reload();
-  const eye = owner.getByRole('button', { name: 'LosYordis está revisando tu panel', exact: true });
-  await expect(eye).toBeVisible();
-  await eye.click();
-  await expect(owner.getByText(/Todo lo que haga queda registrado/)).toBeVisible();
-  await owner.screenshot({ path: '/tmp/cashwash-owner-eye.png', animations: 'disabled' });
+  await expect(owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'LosYordis está revisando tu panel', exact: true })).toHaveCount(0);
+  await expect(owner.getByText(/Modo soporte|revisando tu panel/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Salir del modo soporte', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Empresas y licencias', exact: true })).toBeVisible();
   await owner.reload();
   await expect(owner.getByRole('heading', { name: 'Tu operación, en orden', exact: true })).toBeVisible();
   await expect(owner.getByRole('button', { name: 'LosYordis está revisando tu panel', exact: true })).toHaveCount(0);
+  // El historial de accesos de soporte es interno: el cliente no lo ve en Configuración.
   await owner.getByRole('button', { name: 'Configuración', exact: true }).click();
-  await expect(owner.getByRole('heading', { name: 'Accesos de soporte de LosYordis', exact: true })).toBeVisible();
-  await expect(owner.getByText(/La dueña pidió ayuda para registrar un cobro/)).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Accesos de soporte de LosYordis', exact: true })).toHaveCount(0);
+  await expect(owner.getByText(/La dueña pidió ayuda para registrar un cobro/)).toHaveCount(0);
 
   // Términos públicos y novedades en lenguaje sencillo, una sola vez.
   const terms = await browser.newPage();

@@ -1,3 +1,4 @@
+import { applyStarterTemplate } from './starter-template.js';
 import { assertStrongPassword } from './guard.js';
 import { passwordPolicy } from '../../../packages/shared/src/passwords.js';
 import { isPeriodic, renewDue } from './license-periods.js';
@@ -11,15 +12,7 @@ import { founderEmails, licenseTerms, type LicenseTerms } from './access.js';
 import { recordTermsAcceptance } from './terms.js';
 import { branding } from '../../../packages/config/src/branding.js';
 import { builtInRoles, moduleDefinitions } from '../../../packages/shared/src/modules.js';
-import {
-  decryptSecret,
-  encryptSecret,
-  hashPassword,
-  newToken,
-  newTotpSecret,
-  tokenHash,
-  validTotpStep,
-} from './security.js';
+import { hashPassword, newToken, tokenHash } from './security.js';
 
 const email = z
   .email()
@@ -32,7 +25,6 @@ type Invitation = Record<string, unknown> & {
   email: string;
   issued_by: string | null;
   license_terms: LicenseTerms | null;
-  mfa_secret: string | null;
   challenge_hash: string | null;
   challenge_expires_at: Date | string | null;
 };
@@ -195,6 +187,8 @@ export function registerOnboarding(
             'INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES ($1,$2,$3)',
             [tenantId, key, key === 'operations' || key === 'employees'],
           );
+        // Empresa lista para usar: servicios con precios sugeridos y áreas de lavado.
+        await applyStarterTemplate(sql, tenantId, branchId);
         await sql.query('UPDATE access_invitations SET consumed_at=now() WHERE id=$1', [invite.id]);
         if (body.acceptTerms) await recordTermsAcceptance(sql, tenantId, userId, 'INVITATION');
         await audit(sql, { id: userId, tenant_id: tenantId }, 'tenant.registered', tenantId, {
@@ -321,17 +315,15 @@ export function registerOnboarding(
     async (request, reply) => {
       const body = credentials.parse(request.body);
       if (!(founderEmails as readonly string[]).includes(body.email)) throw invalidInvitation();
-      const secret = newTotpSecret(),
-        challenge = newToken(),
-        encrypted = encryptSecret(secret, options.mfaKey);
+      const challenge = newToken();
       await db.tx(async (sql) => {
         const invite = await invitation(sql, 'FOUNDER', body.email, body.invitationCode, true);
         await sql.query(
-          "UPDATE access_invitations SET mfa_secret=$1,challenge_hash=$2,challenge_expires_at=now()+interval '10 minutes' WHERE id=$3",
-          [encrypted, tokenHash(challenge), invite.id],
+          "UPDATE access_invitations SET challenge_hash=$1,challenge_expires_at=now()+interval '10 minutes' WHERE id=$2",
+          [tokenHash(challenge), invite.id],
         );
       });
-      return reply.header('Cache-Control', 'no-store').send({ secret, challenge });
+      return reply.header('Cache-Control', 'no-store').send({ challenge });
     },
   );
   app.post(
@@ -342,7 +334,8 @@ export function registerOnboarding(
         .extend({
           challenge: code,
           password: z.string().min(passwordPolicy.platformMin).max(passwordPolicy.max),
-          code: z.string().regex(/^\d{6}$/),
+          // Se acepta y se ignora para no romper pantallas abiertas antes de 0.17.
+          code: z.string().regex(/^\d{6}$/).optional(),
         })
         .parse(request.body);
       if (!(founderEmails as readonly string[]).includes(body.email)) throw invalidInvitation();
@@ -354,18 +347,14 @@ export function registerOnboarding(
       await db.tx(async (sql) => {
         const invite = await invitation(sql, 'FOUNDER', body.email, body.invitationCode, true);
         if (
-          !invite.mfa_secret ||
           invite.challenge_hash !== tokenHash(body.challenge) ||
           !invite.challenge_expires_at ||
           new Date(invite.challenge_expires_at).getTime() <= Date.now()
         )
           throw invalidInvitation();
-        const step = validTotpStep(decryptSecret(invite.mfa_secret, options.mfaKey), body.code, -1);
-        if (step === null)
-          throw new HttpError(401, 'INVALID_MFA', 'Revisa el código del autenticador');
         await sql.query(
-          'INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin,mfa_secret,mfa_last_step,must_change_password) VALUES($1,$2,$3,$2,true,$4,$5,false)',
-          [userId, body.email, encoded, invite.mfa_secret, step],
+          'INSERT INTO auth_users(id,email,password_hash,display_name,platform_admin,must_change_password) VALUES($1,$2,$3,$2,true,false)',
+          [userId, body.email, encoded],
         );
         await sql.query(
           "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",

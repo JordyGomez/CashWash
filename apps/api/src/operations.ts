@@ -1,6 +1,7 @@
+import { requireFeature } from './features.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import type { Sql } from './database.js';
 import type { Audit, Context, TenantAction } from './context.js';
 import { HttpError, requireValue } from './errors.js';
@@ -53,6 +54,62 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
     const lines = await sql.query<{ id: string; name: string; duration_minutes: number; amount_minor: number }>('SELECT s.id,s.name,s.duration_minutes,p.amount_minor FROM services s JOIN service_prices p ON p.service_id=s.id AND p.tenant_id=s.tenant_id WHERE s.id=ANY($1::uuid[]) AND s.branch_id=$2 AND s.active AND p.category=$3 ORDER BY s.id', [body.serviceIds, body.branchId, vehicle.category]);
     if (lines.length !== body.serviceIds.length) throw new HttpError(409, 'SERVICE_UNAVAILABLE', 'Un servicio no está disponible en esta sucursal o categoría');
     return { lines, totalMinor: lines.reduce((sum, line) => sum + line.amount_minor, 0), currency: 'DOP', vehicleCategory: vehicle.category, customerId: vehicle.customer_id };
+  }
+  // Estados en los que una orden ocupa a su lavador y su área. READY, entrega y cancelación liberan.
+  const busyStates = ['ASSIGNED', 'EXTERIOR', 'INTERIOR', 'DETAILING', 'DRYING', 'INSPECTION'];
+  /**
+   * Asignación automática (bandera auto_assign): elige un lavador y un área libres de la sucursal.
+   * Lavador = cuenta activa de la sucursal cuyo rol puede avanzar órdenes pero no asignarlas.
+   * Aleatoria entre los de menos órdenes del día, para repartir la carga. Un bloqueo por sucursal
+   * evita que dos órdenes simultáneas tomen el mismo recurso. Sin recursos, la orden queda en cola.
+   */
+  async function autoAssign(sql: Sql, c: Context, orderId: string): Promise<'ASSIGNED' | 'QUEUED'> {
+    const order = requireValue((await sql.query<Order>('SELECT * FROM wash_orders WHERE id=$1 FOR UPDATE', [orderId]))[0]);
+    await sql.query('SELECT id FROM branches WHERE id=$1 FOR UPDATE', [order.branch_id]);
+    const washers = await sql.query<{ id: string; today: number }>(
+      `SELECT u.id,(SELECT count(*)::int FROM wash_orders o WHERE o.assigned_user_id=u.id AND o.created_at>=date_trunc('day',now())) AS today
+       FROM auth_users u JOIN roles r ON r.id=u.role_id AND r.tenant_id=u.tenant_id
+       WHERE u.tenant_id=$1 AND u.active AND u.support_admin_id IS NULL AND (u.branch_id IS NULL OR u.branch_id=$2)
+         AND r.permissions ? 'orders.transition' AND NOT (r.permissions ? 'orders.assign') AND r.name<>'OWNER'
+         AND NOT EXISTS (SELECT 1 FROM wash_orders o WHERE o.assigned_user_id=u.id AND o.state=ANY($3::text[]))`,
+      [order.tenant_id, order.branch_id, busyStates]);
+    const bays = await sql.query<{ id: string; name: string }>(
+      `SELECT b.id,b.name FROM wash_bays b WHERE b.branch_id=$1 AND b.active
+         AND (SELECT count(*) FROM wash_orders o WHERE o.bay_id=b.id AND o.state=ANY($2::text[])) < b.capacity`,
+      [order.branch_id, busyStates]);
+    const states = (await workflow(sql)).states;
+    if (!washers.length || !bays.length) {
+      // No se inventan recursos: queda en espera y se asigna cuando alguien o un área se libere.
+      const waiting = states.includes('WAITING') && order.state === 'RECEIVED' ? 'WAITING' : order.state;
+      const queued = (await sql.query<Order>('UPDATE wash_orders SET assignment_queued_at=coalesce(assignment_queued_at,now()),state=$2,state_changed_at=CASE WHEN state<>$2 THEN now() ELSE state_changed_at END,version=version+CASE WHEN state<>$2 THEN 1 ELSE 0 END,updated_at=now() WHERE id=$1 RETURNING *', [order.id, waiting]))[0]!;
+      if (queued.state !== order.state) await history(sql, c, queued, 'STATE_CHANGED', order, { automatic: true, note: 'En espera: no hay lavador o área libre' });
+      return 'QUEUED';
+    }
+    const fewest = Math.min(...washers.map((w) => w.today));
+    const candidates = washers.filter((w) => w.today === fewest);
+    const washer = candidates[randomInt(candidates.length)]!, bay = bays[randomInt(bays.length)]!;
+    const next = states.includes('ASSIGNED') && ['RECEIVED', 'WAITING'].includes(order.state) ? 'ASSIGNED' : order.state;
+    const row = (await sql.query<Order>(
+      `UPDATE wash_orders SET assigned_user_id=$2,bay_id=$3,bay=$4,state=$5,assignment_queued_at=NULL,version=version+1,updated_at=now(),
+         state_changed_at=CASE WHEN state<>$5 THEN now() ELSE state_changed_at END WHERE id=$1 RETURNING *`,
+      [order.id, washer.id, bay.id, bay.name, next]))[0]!;
+    await history(sql, c, row, 'ASSIGNED', order, { automatic: true, assignedUserId: washer.id, bayId: bay.id, bay: bay.name, beforeUserId: order.assigned_user_id, beforeBayId: order.bay_id });
+    return 'ASSIGNED';
+  }
+  /** Asigna, en orden de prioridad y llegada, las órdenes en cola de una sucursal mientras haya recursos. */
+  async function processQueue(sql: Sql, c: Context, branchId: string) {
+    const enabled = (await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_features WHERE feature_key='auto_assign'"))[0]?.enabled ?? true;
+    if (!enabled) return;
+    const queued = await sql.query<{ id: string }>(
+      `SELECT id FROM wash_orders WHERE branch_id=$1 AND assignment_queued_at IS NOT NULL AND assigned_user_id IS NULL
+         AND state IN ('RECEIVED','WAITING') ORDER BY priority DESC,assignment_queued_at,id LIMIT 20`, [branchId]);
+    for (const order of queued) if ((await autoAssign(sql, c, order.id)) === 'QUEUED') break;
+  }
+  async function autoAssignEnabled(sql: Sql, c: Context) {
+    if (!c.license.entitled_modules.includes('employees')) return false;
+    const module = (await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_modules WHERE module_key='employees'"))[0]?.enabled;
+    if (!module) return false;
+    return (await sql.query<{ enabled: boolean }>("SELECT enabled FROM tenant_features WHERE feature_key='auto_assign'"))[0]?.enabled ?? true;
   }
   async function history(sql: Sql, c: Context, order: Order, event: string, previous: Order | null, details: Record<string, unknown> = {}) {
     const previousTime = previous ? (event === 'STATE_CHANGED' ? previous.state_changed_at : previous.updated_at) : new Date();
@@ -148,12 +205,15 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
       const order = (await sql.query<Order>("INSERT INTO wash_orders(id,tenant_id,branch_id,vehicle_id,customer_id,assigned_user_id,state,bay,notes,priority,total_minor,idempotency_key,request_hash,bay_id) VALUES ($1,$2,$3,$4,$5,$6,'RECEIVED',$7,$8,$9,$10,$11,$12,$13) RETURNING *", [randomUUID(), c.user.tenant_id, b.branchId, b.vehicleId, quoted.customerId, b.assignedUserId, selectedBay.name, b.notes, b.priority, quoted.totalMinor, key, hash, selectedBay.id]))[0]!;
       for (const line of quoted.lines) await sql.query('INSERT INTO wash_order_lines(id,tenant_id,order_id,service_id,name,duration_minutes,amount_minor) VALUES ($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), c.user.tenant_id, order.id, line.id, line.name, line.duration_minutes, line.amount_minor]);
       await history(sql, c, order, 'CREATED', null);
+      // Sin lavador ni área elegidos a mano: asignación automática (si está activa para la empresa).
+      if (!b.assignedUserId && !b.bayId && !b.bay && await autoAssignEnabled(sql, c)) await autoAssign(sql, c, order.id);
       return viewOrder(sql, c, await scopedOrder(sql, c, order.id));
     });
     return reply.code(replayed ? 200 : 201).header('Idempotent-Replayed', String(replayed)).send(result);
   });
   async function listOrders(request: FastifyRequest, board: boolean) {
     return tenantAction(request, 'orders.read', false, async (sql, c) => {
+      await requireFeature(sql, board ? 'kanban' : 'order_history');
       const q = pageSchema.extend({
         branchId: uuid.optional(), state: z.enum(washStates).optional(),
         sort: z.enum(['id', 'recent']).default('id'), plate: plate.optional(),
@@ -224,6 +284,10 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
     if (b.state === 'CANCELLED' && b.note.length < 5) throw new HttpError(400, 'REASON_REQUIRED', 'Explica el motivo de cancelación');
     const order = requireValue((await sql.query<Order>('UPDATE wash_orders SET state=$1,version=version+1,updated_at=now(),state_changed_at=now() WHERE id=$2 AND version=$3 RETURNING *', [b.state, before.id, b.version]))[0], 409, 'STALE_VERSION');
     await history(sql, c, order, 'STATE_CHANGED', before, { note: b.note });
+    // Una orden lista, entregada o cancelada libera lavador y área: se asigna la siguiente en cola.
+    if (!busyStates.includes(order.state) && busyStates.includes(before.state)) await processQueue(sql, c, order.branch_id);
+    if (['DELIVERED', 'CANCELLED'].includes(order.state) && order.assignment_queued_at)
+      await sql.query('UPDATE wash_orders SET assignment_queued_at=NULL WHERE id=$1', [order.id]);
     return viewOrder(sql, c, await scopedOrder(sql, c, order.id));
   }));
   app.patch('/v1/orders/:id/assignment', (request) => tenantAction(request, 'orders.assign', true, async (sql, c) => {
@@ -238,6 +302,9 @@ export function registerOperations(app: FastifyInstance, tenantAction: TenantAct
       : await selectBay(sql, before.branch_id, { id: b.bayId, name: b.bay }, before);
     const row = requireValue((await sql.query<Order>('UPDATE wash_orders SET assigned_user_id=$1,bay=$2,bay_id=$5,version=version+1,updated_at=now() WHERE id=$3 AND version=$4 RETURNING *', [b.assignedUserId, selectedBay.name, before.id, b.version, selectedBay.id]))[0], 409, 'STALE_VERSION');
     await history(sql, c, row, 'ASSIGNED', before, { beforeUserId: before.assigned_user_id, assignedUserId: b.assignedUserId, beforeBay: before.bay, bay: selectedBay.name, beforeBayId: before.bay_id, bayId: selectedBay.id });
+    // Reasignación manual: sale de la cola; si liberó a alguien o un área, se atiende la cola.
+    if (row.assigned_user_id && row.assignment_queued_at) await sql.query('UPDATE wash_orders SET assignment_queued_at=NULL WHERE id=$1', [row.id]);
+    if (before.assigned_user_id !== row.assigned_user_id || before.bay_id !== row.bay_id) await processQueue(sql, c, row.branch_id);
     return viewOrder(sql, c, await scopedOrder(sql, c, row.id));
   }));
   app.get('/v1/workflow', (request) => tenantAction(request, 'orders.read', false, (sql) => workflow(sql)));

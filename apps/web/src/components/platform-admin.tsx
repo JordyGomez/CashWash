@@ -11,6 +11,7 @@ import { PaymentForm, PaymentList } from './subscription-payments';
 import {
   CompanyDetail, CreateCompanyPanel, DeletePanel, MetricsPanel, SupportPanel, PlatformAuditPanel, RejectPanel, RemindersPanel, RevenuePanel, TrialPanel,
 } from './platform-panels';
+import { FeaturesPanel, PlatformSearch, SupportQueue, UsersPanel } from './platform-company-admin';
 import { Field, Icon, Loading, Notice, RevealPanel } from './ui';
 
 type Terms = CommercialLicense & {
@@ -197,12 +198,14 @@ export function PlatformAdmin() {
     [creating, setCreating] = useState(false);
   const [auditing, setAuditing] = useState<Company | null>(null),
     [auditRevision, setAuditRevision] = useState(0);
-  const [tab, setTab] = useState<'overview' | 'companies' | 'reminders' | 'revenue' | 'audit'>('companies');
+  const [tab, setTab] = useState<'overview' | 'companies' | 'support' | 'reminders' | 'revenue' | 'audit'>('companies');
   const [trialFor, setTrialFor] = useState<Company | null>(null),
     [detailFor, setDetailFor] = useState<Company | null>(null),
     [rejectFor, setRejectFor] = useState<Company | null>(null),
     [deleteFor, setDeleteFor] = useState<Company | null>(null),
     [supportFor, setSupportFor] = useState<Company | null>(null),
+    [featuresFor, setFeaturesFor] = useState<{ id: string; name: string } | null>(null),
+    [usersFor, setUsersFor] = useState<{ id: string; name: string } | null>(null),
     [creatingCompany, setCreatingCompany] = useState(false);
   const [paying, setPaying] = useState<Company | null>(null),
     [viewingPayments, setViewingPayments] = useState<Company | null>(null),
@@ -210,16 +213,18 @@ export function PlatformAdmin() {
     [extending, setExtending] = useState<Company | null>(null),
     [filter, setFilter] = useState<ExpiryFilter | 'deleted'>('all');
   // Un solo panel de trabajo abierto a la vez; cada uno se muestra desde su inicio.
-  function openPanel(panel: 'license' | 'pay' | 'payments' | 'extend' | 'trial' | 'detail' | 'reject' | 'delete' | 'support' | 'none', company?: Company) {
-    setSelected(panel === 'license' ? (company ?? null) : null);
-    setPaying(panel === 'pay' ? (company ?? null) : null);
-    setViewingPayments(panel === 'payments' ? (company ?? null) : null);
-    setExtending(panel === 'extend' ? (company ?? null) : null);
-    setTrialFor(panel === 'trial' ? (company ?? null) : null);
-    setDetailFor(panel === 'detail' ? (company ?? null) : null);
-    setRejectFor(panel === 'reject' ? (company ?? null) : null);
-    setDeleteFor(panel === 'delete' ? (company ?? null) : null);
-    setSupportFor(panel === 'support' ? (company ?? null) : null);
+  function openPanel(panel: 'license' | 'pay' | 'payments' | 'extend' | 'trial' | 'detail' | 'reject' | 'delete' | 'support' | 'features' | 'users' | 'none', company?: Company | { id: string; name: string }) {
+    setSelected(panel === 'license' ? ((company as Company) ?? null) : null);
+    setPaying(panel === 'pay' ? ((company as Company) ?? null) : null);
+    setViewingPayments(panel === 'payments' ? ((company as Company) ?? null) : null);
+    setExtending(panel === 'extend' ? ((company as Company) ?? null) : null);
+    setTrialFor(panel === 'trial' ? ((company as Company) ?? null) : null);
+    setDetailFor(panel === 'detail' ? ((company as Company) ?? null) : null);
+    setRejectFor(panel === 'reject' ? ((company as Company) ?? null) : null);
+    setDeleteFor(panel === 'delete' ? ((company as Company) ?? null) : null);
+    setSupportFor(panel === 'support' ? ((company as Company) ?? null) : null);
+    setFeaturesFor(panel === 'features' ? (company ?? null) : null);
+    setUsersFor(panel === 'users' ? (company ?? null) : null);
     setCreatingCompany(false);
     if (panel !== 'none') setAuditing(null);
     setCreating(false);
@@ -310,7 +315,7 @@ export function PlatformAdmin() {
     setSaved(message);
   };
   const tabs = [
-    ['overview', 'Resumen'], ['companies', 'Empresas'], ['reminders', 'Recordatorios'], ['revenue', 'Ingresos y reparto'], ['audit', 'Auditoría'],
+    ['overview', 'Resumen'], ['companies', 'Empresas'], ['support', 'Soporte'], ['reminders', 'Recordatorios'], ['revenue', 'Ingresos y reparto'], ['audit', 'Auditoría'],
   ] as const;
   return (
     <section className="surface platform-admin">
@@ -323,7 +328,10 @@ export function PlatformAdmin() {
           </button>
         ))}
       </nav>
+      {/* Búsqueda global de la plataforma (solo superadmin). */}
+      <PlatformSearch onCompany={(company) => { setTab('companies'); openPanel('users', company); }} />
       {tab === 'overview' && <MetricsPanel />}
+      {tab === 'support' && <SupportQueue onOpenUsers={(company) => { setTab('companies'); openPanel('users', company); }} />}
       {tab === 'reminders' && <RemindersPanel />}
       {tab === 'revenue' && <RevenuePanel />}
       {tab === 'audit' && <PlatformAuditPanel />}
@@ -358,18 +366,22 @@ export function PlatformAdmin() {
         Crear empresa para cliente
       </button>
       {creatingCompany && (
-        <CreateCompanyPanel onClose={() => setCreatingCompany(false)} onCreated={() => companies.refresh()} />
+        <RevealPanel className="panel-host" label="Crear empresa para cliente"><CreateCompanyPanel onClose={() => setCreatingCompany(false)} onCreated={() => companies.refresh()} /></RevealPanel>
       )}
       {trialFor && (
-        <TrialPanel key={trialFor.id + ':' + trialFor.license.version} company={trialFor} onClose={() => setTrialFor(null)} onDone={finish}
-          onStale={() => { setTrialFor(null); companies.refresh(); }} />
+        <RevealPanel className="panel-host" label={'Prueba de ' + trialFor.name}>
+          <TrialPanel key={trialFor.id + ':' + trialFor.license.version} company={trialFor} onClose={() => setTrialFor(null)} onDone={finish}
+            onStale={() => { setTrialFor(null); companies.refresh(); }} />
+        </RevealPanel>
       )}
-      {detailFor && <CompanyDetail key={detailFor.id} company={detailFor} onClose={() => setDetailFor(null)} onChanged={setSaved} />}
-      {supportFor && <SupportPanel company={supportFor} onClose={() => setSupportFor(null)} />}
-      {deleteFor && <DeletePanel company={deleteFor} onClose={() => setDeleteFor(null)} onDone={finish} />}
+      {detailFor && <RevealPanel className="panel-host" label={'Detalle de ' + detailFor.name}><CompanyDetail key={detailFor.id} company={detailFor} onClose={() => setDetailFor(null)} onChanged={setSaved} /></RevealPanel>}
+      {supportFor && <RevealPanel className="panel-host" label={'Soporte en ' + supportFor.name}><SupportPanel company={supportFor} onClose={() => setSupportFor(null)} /></RevealPanel>}
+      {deleteFor && <RevealPanel className="panel-host" label={'Eliminar ' + deleteFor.name}><DeletePanel company={deleteFor} onClose={() => setDeleteFor(null)} onDone={finish} /></RevealPanel>}
+      {featuresFor && <RevealPanel label={'Funcionalidades de ' + featuresFor.name}><FeaturesPanel key={featuresFor.id} company={featuresFor} onClose={() => setFeaturesFor(null)} onSaved={setSaved} /></RevealPanel>}
+      {usersFor && <RevealPanel label={'Usuarios de ' + usersFor.name}><UsersPanel key={usersFor.id} company={usersFor} onClose={() => setUsersFor(null)} /></RevealPanel>}
       {rejectFor && (
-        <RejectPanel company={rejectFor} onClose={() => setRejectFor(null)} onDone={finish}
-          onStale={() => { setRejectFor(null); companies.refresh(); }} />
+        <RevealPanel className="panel-host" label={'Rechazar ' + rejectFor.name}><RejectPanel company={rejectFor} onClose={() => setRejectFor(null)} onDone={finish}
+          onStale={() => { setRejectFor(null); companies.refresh(); }} /></RevealPanel>
       )}
       {issued && (
         <RevealPanel className="surface narrow" label="Invitación emitida">
@@ -508,6 +520,14 @@ export function PlatformAdmin() {
             <h3>{company.name}</h3>
             <button className="button small primary support-enter" disabled={busy} onClick={() => openPanel('support', company)}>
               <Icon name="eye" size={15} /> Entrar al panel de {company.name}
+            </button>
+          </div>
+          <div className="button-row">
+            <button className="button small secondary" disabled={busy} onClick={() => openPanel('users', company)}>
+              <Icon name="people" size={15} /> Usuarios de {company.name}
+            </button>
+            <button className="button small secondary" disabled={busy} onClick={() => openPanel('features', company)}>
+              <Icon name="settings" size={15} /> Funcionalidades de {company.name}
             </button>
           </div>
           <p>

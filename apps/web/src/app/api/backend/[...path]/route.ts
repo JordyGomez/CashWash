@@ -12,7 +12,7 @@ import {
 
 const objectId = '[0-9a-f-]{36}';
 const read = new RegExp(
-  '^(platform/(tenants(/' + objectId + '/(license/(history|payments)|overview|deletion))?|invitations|deletions|metrics|audit|security-events|beneficiaries|allocations|reminders(/settings)?)|subscription|terminals|fiscal/readiness|support/sessions|dashboard/today|onboarding/progress|me|session/context|tenant|branches(/' +
+  '^(platform/(tenants(/' + objectId + '/(license/(history|payments)|overview|deletion|features|users))?|invitations|deletions|metrics|audit|security-events|beneficiaries|allocations|reminders(/settings)?|search|support-requests(/' + objectId + ')?)|support/requests|reports/summary|subscription|terminals|fiscal/readiness|support/sessions|dashboard/today|onboarding/progress|me|session/context|tenant|branches(/' +
     objectId +
     ')?|roles|employees|modules|audit|customers|vehicles|services|bays|operators|orders(/' +
     objectId +
@@ -26,7 +26,7 @@ const read = new RegExp(
   'i',
 );
 const post = new RegExp(
-  '^(platform/invitations(/' + objectId + '/revoke)?|platform/tenants(/' + objectId + '/(license/(payments(/preview)?|extensions)|trial(/(extend|end|convert))?|reject|owner-access|delete))?|platform/reminders/run|platform/allocations/' + objectId + '/(transfer|reconcile)|terminals(/' + objectId + '/charge)?|auth/(register|signup|owner-access)|auth/password|terms/accept|release-notes/seen|branches|roles|employees(/' +
+  '^(platform/invitations(/' + objectId + '/revoke)?|platform/tenants(/' + objectId + '/(license/(payments(/preview)?|extensions)|trial(/(extend|end|convert))?|reject|owner-access|delete))?|platform/tenants/' + objectId + '/users(/' + objectId + '/reset)?|support/requests(/' + objectId + '/reply)?|auth/password-reset/(request|complete)|platform/reminders/run|platform/allocations/' + objectId + '/(transfer|reconcile)|terminals(/' + objectId + '/charge)?|auth/(register|signup|owner-access)|auth/password|terms/accept|release-notes/seen|branches|roles|employees(/' +
     objectId +
     '/reset-password)?|customers|vehicles|services|bays|orders(/quote)?|cash/(registers|sessions(/' +
     objectId +
@@ -44,7 +44,7 @@ const patch = new RegExp(
     objectId +
     '/(state|assignment)|workflow|platform/tenants/' +
     objectId +
-    '/license|platform/reminders/settings|platform/beneficiaries/' + objectId + '|terminals/' + objectId + ')$',
+    '/(license|features|users/' + objectId + ')|platform/support-requests/' + objectId + '|platform/reminders/settings|platform/beneficiaries/' + objectId + '|terminals/' + objectId + ')$',
   'i',
 );
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -62,7 +62,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
   }
   const token = request.cookies.get(sessionCookie)?.value;
   // Solo las altas públicas (invitación, autorregistro y acceso inicial) no llevan sesión.
-  if (!token && !(['auth/register', 'auth/signup', 'auth/owner-access'].includes(path) && request.method === 'POST'))
+  if (!token && !(['auth/register', 'auth/signup', 'auth/owner-access', 'auth/password-reset/request', 'auth/password-reset/complete'].includes(path) && request.method === 'POST'))
     return jsonError(401, 'Inicia sesión para continuar', 'UNAUTHENTICATED');
   let body: string | undefined;
   if (mutation) {

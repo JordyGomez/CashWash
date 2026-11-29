@@ -5,7 +5,7 @@ import { buildApp } from '../apps/api/src/app.js';
 import { connectDatabase } from '../apps/api/src/database.js';
 import { fixtureAdmin, testInvitation } from '../scripts/test-access-fixtures.js';
 import { issueFounderInvitation } from '../apps/api/src/founder-invitation.js';
-import { newToken, tokenHash, totp, validTotpStep } from '../apps/api/src/security.js';
+import { newToken, tokenHash } from '../apps/api/src/security.js';
 
 test('altas controladas, licencias aprobadas y activación privada de fundadores', async (t) => {
   const db = await connectDatabase({ url: process.env.TEST_DATABASE_URL });
@@ -332,7 +332,7 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
     },
   );
   await t.test(
-    'el fundador se activa con invitación privada, contraseña propia y MFA confirmado',
+    'el fundador se activa con invitación privada y contraseña propia, en un solo uso',
     async () => {
       const founder = await issueFounderInvitation(db, 'jordygtbusiness@gmail.com');
       const body = { email: founder.email, invitationCode: founder.invitationCode };
@@ -340,23 +340,15 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       assert.equal(start.statusCode, 200, start.body);
       assert.equal(start.headers['cache-control'], 'no-store');
       const setup = start.json();
-      let wrong = '000000';
-      while (validTotpStep(setup.secret, wrong, -1) !== null)
-        wrong = String(Number(wrong) + 1).padStart(6, '0');
+      assert.equal(setup.secret, undefined, 'la activación ya no entrega claves de autenticador');
       const complete = {
         ...body,
         challenge: setup.challenge,
         password: 'Contraseña propia de fundador 2026',
-        code: wrong,
       };
-      assert.equal(
-        (await call('POST', '/v1/auth/founder/complete', complete)).json().error,
-        'INVALID_MFA',
-      );
-      const currentCode = totp(setup.secret);
       const results = await Promise.all([
-        call('POST', '/v1/auth/founder/complete', { ...complete, code: currentCode }),
-        call('POST', '/v1/auth/founder/complete', { ...complete, code: currentCode }),
+        call('POST', '/v1/auth/founder/complete', complete),
+        call('POST', '/v1/auth/founder/complete', complete),
       ]);
       assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 403]);
       const session = results.find((r) => r.statusCode === 200)!.json().token;
@@ -364,14 +356,9 @@ test('altas controladas, licencias aprobadas y activación privada de fundadores
       assert.equal((await call('GET', '/v1/platform/tenants', undefined, session)).statusCode, 200);
       assert.equal((await call('GET', '/v1/branches', undefined, session)).statusCode, 403);
       assert.equal((await call('POST', '/v1/auth/founder/start', body)).statusCode, 403);
-      // Desde la activación el superadmin necesita contraseña y un código nuevo del autenticador.
-      const passwordOnly = await call('POST', '/v1/auth/login', { email: body.email, password: complete.password });
-      assert.equal(passwordOnly.json().error, 'MFA_REQUIRED');
-      const lastStep = Number((await db.tx((sql) => sql.query<{ mfa_last_step: string }>(
-        'SELECT mfa_last_step FROM auth_users WHERE email=$1', [body.email])))[0]!.mfa_last_step);
-      assert.ok(lastStep >= 0, 'el alta de fundador deja el autenticador confirmado');
-      const withCode = await call('POST', '/v1/auth/login', { email: body.email, password: complete.password, code: totp(setup.secret, lastStep + 1) });
-      assert.equal(withCode.statusCode, 200, withCode.body);
+      // Desde la activación el superadmin entra con su correo y su contraseña.
+      const login = await call('POST', '/v1/auth/login', { email: body.email, password: complete.password });
+      assert.equal(login.statusCode, 200, login.body);
       const stored = (
         await db.tx((sql) =>
           sql.query(

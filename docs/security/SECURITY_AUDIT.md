@@ -71,7 +71,7 @@ No se encontraron vulnerabilidades críticas. Se revisaron y no presentan fallos
 - **Validación:** Zod `.strict()` en todos los cuerpos y consultas, con rechazo de campos extra (asignación masiva).
   - Límite de 32 KiB en el BFF y la API.
   - Fastify rechaza `__proto__` en JSON.
-- **XSS:** sin `dangerouslySetInnerHTML`, `innerHTML` ni `eval`; los correos escapan el HTML.
+- **XSS:** sin `innerHTML` ni `eval`; los correos escapan el HTML. El único `dangerouslySetInnerHTML` (0.17, `layout.tsx`) inserta un texto constante que aplica el tema del sistema antes de pintar; no lleva datos de usuario.
 - **Aislamiento:**
   - RLS forzada en 33 tablas;
   - el runtime nunca es dueño de tablas ni puede saltarse RLS (`connectDatabase` lo comprueba al arrancar);

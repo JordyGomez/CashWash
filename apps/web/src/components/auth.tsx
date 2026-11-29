@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { branding } from '@cashwash/config/branding';
 import { passwordPolicy } from '@cashwash/shared/passwords';
 import { api } from '../lib/client';
@@ -32,15 +32,22 @@ export function Auth({
 }) {
   const [mode, setMode] = useState<Mode>('login'),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [mfa, setMfa] = useState(false),
-    [enrollment, setEnrollment] = useState<{ secret: string; uri: string } | null>(null);
+    [error, setError] = useState('');
   const creating = mode !== 'login';
+  // «¿Olvidaste tu contraseña?»: pedir el enlace o, si se abrió el enlace del correo, elegir otra.
+  const [recovery, setRecovery] = useState<null | 'request' | { token: string }>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('restablecer');
+    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+    // El token sale de la barra de direcciones para que no quede en el historial.
+    params.delete('restablecer');
+    window.history.replaceState(null, '', window.location.pathname + (params.size ? '?' + params : ''));
+    setRecovery({ token });
+  }, []);
   function switchTo(next: Mode) {
     setMode(next);
     setError('');
-    setMfa(false);
-    setEnrollment(null);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -85,21 +92,10 @@ export function Auth({
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          ...(data.get('code') ? { code: data.get('code') } : {}),
-        }),
+        body: JSON.stringify({ email, password }),
       });
       const result = await response.json();
-      if (!response.ok) {
-        if (result.error === 'MFA_REQUIRED' || result.error === 'INVALID_MFA') setMfa(true);
-        if (result.error === 'MFA_ENROLLMENT_REQUIRED' && result.enrollment) {
-          setEnrollment(result.enrollment);
-          setMfa(true);
-        }
-        throw new Error(result.message ?? 'No pudimos iniciar tu sesión');
-      }
+      if (!response.ok) throw new Error(result.message ?? 'No pudimos iniciar tu sesión');
       onLogin();
     } catch (e) {
       setError((e as Error).message);
@@ -141,6 +137,10 @@ export function Auth({
           <p className="muted">{intros[mode]}</p>
           <Notice kind="success">{message}</Notice>
           <Notice>{error}</Notice>
+          {recovery ? (
+            <PasswordRecovery state={recovery} onDone={() => { setRecovery(null); switchTo('login'); }} />
+          ) : (
+          <>
           <form onSubmit={submit}>
             {(mode === 'invite' || mode === 'signup') && (
               <Field label="Nombre de tu car wash">
@@ -207,43 +207,6 @@ export function Auth({
                 </span>
               </label>
             )}
-            {enrollment && (
-              <div className="notice info" role="status">
-                <p>
-                  <strong>Configura tu autenticador.</strong> En Google Authenticator, Microsoft
-                  Authenticator u otra app, añade una cuenta manual basada en tiempo con esta clave.
-                  Luego escribe el código de 6 dígitos que muestre. La clave caduca en 10 minutos.
-                </p>
-                <Field label="Clave para tu autenticador">
-                  <input readOnly value={enrollment.secret} autoComplete="off" spellCheck={false} />
-                </Field>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(enrollment.secret);
-                    } catch {
-                      setError('No se pudo copiar. Selecciona la clave y cópiala manualmente.');
-                    }
-                  }}
-                >
-                  Copiar clave
-                </button>
-              </div>
-            )}
-            {mfa && (
-              <Field label="Código del autenticador">
-                <input
-                  name="code"
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  autoComplete="one-time-code"
-                  required
-                />
-              </Field>
-            )}
             <button className="button primary full" disabled={busy}>
               {busy
                 ? 'Conectando…'
@@ -259,7 +222,16 @@ export function Auth({
               <Icon name="arrow" size={18} />
             </button>
           </form>
-          {!platformOnly && (
+          {!platformOnly && mode === 'login' && (
+            <p className="auth-forgot">
+              <button type="button" className="text-button" onClick={() => { setError(''); setRecovery('request'); }}>
+                ¿Olvidaste tu contraseña?
+              </button>
+            </p>
+          )}
+          </>
+          )}
+          {!platformOnly && !recovery && (
             <div className="auth-switch">
               {creating ? (
                 <>
@@ -387,5 +359,69 @@ export function PasswordForm({
         </button>
       </form>
     </section>
+  );
+}
+
+/** Recuperación de contraseña: la respuesta es la misma exista o no la cuenta. */
+function PasswordRecovery({ state, onDone }: { state: 'request' | { token: string }; onDone: () => void }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(''), [finished, setFinished] = useState(false);
+  async function request(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get('email'));
+    setBusy(true); setError('');
+    try {
+      const result = await api<{ message: string }>('/auth/password-reset/request', { method: 'POST', body: { email } });
+      setSent(result.message);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  async function complete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if (data.get('password') !== data.get('confirm')) { setError('Las contraseñas no coinciden'); return; }
+    setBusy(true); setError('');
+    try {
+      await api('/auth/password-reset/complete', { method: 'POST', body: { token: (state as { token: string }).token, newPassword: data.get('password') } });
+      setFinished(true);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  if (state === 'request')
+    return (
+      <form onSubmit={request} className="password-recovery">
+        <h3>Recupera tu acceso</h3>
+        <Notice>{error}</Notice>
+        {sent ? (
+          <Notice kind="success">{sent}</Notice>
+        ) : (
+          <>
+            <p className="help">Escribe el correo de tu cuenta. Si existe, te enviaremos un enlace para elegir una contraseña nueva. Si eres empleado y entras con un identificador interno, pide a tu jefe o a soporte que restablezca tu acceso.</p>
+            <Field label="Correo de tu cuenta"><input name="email" type="email" autoComplete="email" required maxLength={254} /></Field>
+            <button className="button primary" disabled={busy}>{busy ? 'Enviando…' : 'Enviar enlace'}</button>
+          </>
+        )}
+        <button type="button" className="text-button" onClick={onDone}>Volver a iniciar sesión</button>
+      </form>
+    );
+  return (
+    <form onSubmit={complete} className="password-recovery">
+      <h3>Elige tu nueva contraseña</h3>
+      <Notice>{error}</Notice>
+      {finished ? (
+        <>
+          <Notice kind="success">Listo. Tu contraseña cambió y cerramos las sesiones abiertas. Ya puedes entrar.</Notice>
+          <button type="button" className="button primary" onClick={onDone}>Iniciar sesión</button>
+        </>
+      ) : (
+        <>
+          <Field label="Nueva contraseña" help={'Mínimo ' + passwordPolicy.min + ' caracteres. Puedes usar frases largas, espacios y cualquier símbolo.'}>
+            <input name="password" type="password" autoComplete="new-password" required minLength={passwordPolicy.min} maxLength={passwordPolicy.max} />
+          </Field>
+          <Field label="Repite la contraseña">
+            <input name="confirm" type="password" autoComplete="new-password" required minLength={passwordPolicy.min} maxLength={passwordPolicy.max} />
+          </Field>
+          <button className="button primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar contraseña'}</button>
+          <button type="button" className="text-button" onClick={onDone}>Cancelar</button>
+        </>
+      )}
+    </form>
   );
 }

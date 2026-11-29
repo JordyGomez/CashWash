@@ -14,7 +14,7 @@ El runtime PostgreSQL usa un rol sin SUPERUSER ni BYPASSRLS. Un usuario distinto
 
 ## ADR 003: seguridad antes de operaciones
 
-Identidad global para login y sesiones; recursos empresariales bajo RLS. El tenant nace del usuario autenticado en el servidor. Un superadmin no hereda acceso a recursos de todos los negocios: puede modificar licencias mediante una ruta limitada, con MFA, tenant explícito y auditoría. La impersonación de soporte sigue sin implementarse.
+Identidad global para login y sesiones; recursos empresariales bajo RLS. El tenant nace del usuario autenticado en el servidor. Un superadmin no hereda acceso a recursos de todos los negocios: puede modificar licencias mediante una ruta limitada, con tenant explícito y auditoría. La impersonación de soporte sigue sin implementarse.
 
 ## ADR 004: procesamiento futuro
 
